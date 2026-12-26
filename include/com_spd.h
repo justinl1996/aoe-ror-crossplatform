@@ -94,6 +94,12 @@ class RGE_Communications_Speed {
         return this->HighestLatencyMsec;
     }
 
+#ifdef __EMSCRIPTEN__
+    // Even pacing for the browser build; see com_spd.cpp.
+    int TurnMayStart();
+    void NoteUpdateCost(double msec);
+#endif
+
   protected:
     void AdjustLocalSpeed();
 };

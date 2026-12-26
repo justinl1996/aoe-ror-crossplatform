@@ -1,4 +1,7 @@
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "../include/scr_game.h"
 #include "../include/act_list.h"
 #include "../include/hd_resolutions.h"
@@ -1078,7 +1081,22 @@ void TRIBE_Screen_Game::handle_game_update() {
             num_updates = 1;
         }
 
+#ifdef __EMSCRIPTEN__
+        // Run every update that is due; com_spd.cpp says when they are.
+        double pass_start = emscripten_get_now();
+        if (rge_base_game->multiplayerGame())
+            num_updates = 16;
+#endif
+
         for (int update = 0; update < num_updates; ++update) {
+#ifdef __EMSCRIPTEN__
+            double web_update_start = emscripten_get_now();
+            if (update > 0
+                && (this->world->world_time_delta == 0 || web_update_start - pass_start > 30
+                    || rge_base_game->prog_mode != mode)) {
+                break;
+            }
+#endif
             color_log(0x24, 0x4c, 5);
             color_log(0x24, 0x24, 1);
 
@@ -1092,6 +1110,10 @@ void TRIBE_Screen_Game::handle_game_update() {
                 game_state = 1;
             } else {
                 game_state = this->world->update();
+#ifdef __EMSCRIPTEN__
+                if (rge_base_game->multiplayerGame() && this->world->world_time_delta != 0)
+                    comm->Speed->NoteUpdateCost(emscripten_get_now() - web_update_start);
+#endif
                 if (out_of_sync2 != 0) {
                     return;
                 }

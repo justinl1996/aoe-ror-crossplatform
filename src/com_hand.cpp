@@ -510,6 +510,11 @@ int TCommunications_Handler::DoCycle(ulong WorldTime) {
     if (framesLeft != 0 && this->current_turn > 6) {
         return this->Speed->BufferTimeToUse(this->current_turn);
     }
+#ifdef __EMSCRIPTEN__
+    if (this->Speed->TurnMayStart() == 0) {
+        return 0;
+    }
+#endif
 
     uint G = 0;
     int ack = this->AllPlayersAcknowledged();

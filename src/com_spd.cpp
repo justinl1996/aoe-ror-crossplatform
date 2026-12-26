@@ -8,6 +8,44 @@ static char buf[152];
 static char speedstr[256];
 static char Info[256];
 
+#ifdef __EMSCRIPTEN__
+extern unsigned long __cdecl debug_timeGetTime(char* file, int line);
+
+// Even pacing for the browser build.
+//
+// The original runs at most one update per pass of the main loop and makes the
+// updates as long as a pass took. It starts at 90 ms, 11 updates a second,
+// and a turn's last update, the next turn's first and that turn's second follow
+// each other without a wait. On a page that draws 60 times a second or more this
+// shows as stutter. Here an update stands for 10 ms unless some machine cannot
+// keep up, updates are due at fixed times, turns follow each other without a gap
+// or an overlap, and each pass runs all updates that are due
+// (TRIBE_Screen_Game::handle_game_update).
+//
+// Only the times at which a machine runs its updates change. Their number and
+// length per turn are still agreed between the players.
+enum {
+    WEB_GRANULARITY = 10,
+    WEB_FRAMES = 30,
+    WEB_MAX_TURN_MSEC = 1000,
+    WEB_MAX_LATE_MSEC = 250  // later than this, the lost time is not made up
+};
+
+static unsigned long web_turn_start = 0;
+static unsigned long web_turn_end = 0;
+static int web_waited = 0;  // for another player, since the turn ended
+static double web_update_cost = 0;  // milliseconds, a moving average
+
+// Whether the current turn's time is over.
+int RGE_Communications_Speed::TurnMayStart() {
+    return this->Comm->current_turn <= 6 || (long) (debug_timeGetTime(__FILE__, __LINE__) - web_turn_end) >= 0;
+}
+
+void RGE_Communications_Speed::NoteUpdateCost(double msec) {
+    web_update_cost += (msec - web_update_cost) / 64;
+}
+#endif
+
 RGE_Communications_Speed::RGE_Communications_Speed(TCommunications_Handler* c) {
     Comm = c;
     CurrentBufferGranularity = 90;
@@ -15,6 +53,10 @@ RGE_Communications_Speed::RGE_Communications_Speed(TCommunications_Handler* c) {
     CurrentBufferFrames = 10;
     OptimalBufferFrames = 10;
     SpeedControlEnabled = 1;
+#ifdef __EMSCRIPTEN__
+    CurrentBufferGranularity = OptimalBufferGranularity = WEB_GRANULARITY;
+    CurrentBufferFrames = OptimalBufferFrames = WEB_FRAMES;
+#endif
     OverheadFactor = 0;
     LastAdjusted = 0;
     AdjustmentCount = 0;
@@ -108,6 +150,9 @@ unsigned int RGE_Communications_Speed::BufferFramesRemaining() {
 }
 
 unsigned int RGE_Communications_Speed::WaitingOnAcknowledgement() {
+#ifdef __EMSCRIPTEN__
+    web_waited = 1;
+#endif
     return ++this->SkipFrames;
 }
 
@@ -142,6 +187,17 @@ void RGE_Communications_Speed::ReloadBufferFrames() {
     this->DroppedFramesTurn = 0;
     this->AdjustLocalSpeed();
     this->TotalBufferFramesRemaining = this->CurrentBufferFrames;
+#ifdef __EMSCRIPTEN__
+    unsigned long now = debug_timeGetTime(__FILE__, __LINE__);
+    unsigned long late = now - web_turn_end;
+    // A machine that had to wait is ahead of the others. Making up that time
+    // would only have it wait again in a later turn.
+    int on_time = this->Comm->current_turn > 6 && late <= WEB_MAX_LATE_MSEC && web_waited == 0;
+    web_turn_start = on_time ? web_turn_end : now;
+    web_waited = 0;
+    // One update starts the turn, and the buffered ones follow.
+    web_turn_end = web_turn_start + (this->CurrentBufferFrames + 1) * this->CurrentBufferGranularity;
+#endif
 }
 
 unsigned int RGE_Communications_Speed::BufferTimeToUse(unsigned long current_turn) {
@@ -163,6 +219,10 @@ unsigned int RGE_Communications_Speed::BufferTimeToUse(unsigned long current_tur
     }
 
     this->BufferTimePassed = (this->CurrentBufferFrames - this->TotalBufferFramesRemaining) * this->CurrentBufferGranularity;
+#ifdef __EMSCRIPTEN__
+    this->RealTimePassed = debug_timeGetTime(__FILE__, __LINE__) - web_turn_start;
+    this->BufferTimePassed += this->CurrentBufferGranularity;
+#endif
     if (this->OverheadFactor + this->RealTimePassed < this->BufferTimePassed) {
         if (current_turn > 6) {
             this->DroppedFrames = this->DroppedFrames + 1;
@@ -304,6 +364,11 @@ unsigned int RGE_Communications_Speed::GetRecommendedBufferFrames() {
 }
 
 unsigned int RGE_Communications_Speed::GetAvgFrameRate() {
+#ifdef __EMSCRIPTEN__
+    // Leave at least half of the time for drawing.
+    double needed = web_update_cost * 2;
+    return needed < WEB_GRANULARITY ? WEB_GRANULARITY : needed > 150 ? 150 : (unsigned int) needed;
+#endif
     return this->FrameTSLC->GetAvg(50);
 }
 
@@ -374,9 +439,15 @@ int RGE_Communications_Speed::AnalyzeGameSpeed(unsigned int* NewGranularity, uns
     }
 
     BufferFrames = HighLatencyMsec / Granularity + 2;
+#ifdef __EMSCRIPTEN__
+    if (BufferFrames >= WEB_MAX_TURN_MSEC / Granularity) {
+        BufferFrames = WEB_MAX_TURN_MSEC / Granularity;
+    }
+#else
     if (BufferFrames >= 20) {
         BufferFrames = 20;
     }
+#endif
     if (BufferFrames <= 4) {
         BufferFrames = 4;
     }
