@@ -468,6 +468,11 @@ the Linux port.
   the canvas takes the keyboard focus at start and on clicks. Checked at
   1600x1000 in headless Chromium: the drawn cursor is under the pointer,
   where the old build drew it 288 and 116 pixels off.
+- **The browser shows the game's cursor** (2026-12-26, `port/web/cursor.cpp`).
+  Drawn into the frame, it moved at most every 34 ms during a game and
+  trailed the pointer. Its picture is now the canvas's CSS cursor, scaled
+  with the canvas and at most 32 CSS pixels (browsers replace a larger one
+  with the arrow at the page's edge). Menus use the system arrow, as before.
 - **Not yet:**
   - the folder picker and drop by hand;
   - sound heard (headless browsers have no audio output here);

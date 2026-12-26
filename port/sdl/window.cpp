@@ -781,6 +781,12 @@ void surface_set_cursor(HCURSOR cursor) {
 #endif
         return;
     }
+#ifdef __EMSCRIPTEN__
+    // Hiding the system's cursor (0) leaves the game's own on show, as it did
+    // when the game drew it into the frame.
+    if (cursor != 0)
+        surface_hide_game_cursor();
+#endif
     if (cursor == 0) {
         SDL_ShowCursor(SDL_DISABLE);
         return;

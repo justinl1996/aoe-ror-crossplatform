@@ -48,6 +48,13 @@ HWND surface_get_foreground_window(void);
 // own), the hourglass for LoadCursorA(0, IDC_WAIT), otherwise the arrow.
 // Stands in for both SetCursor and SetClassLongA(..., GCL_HCURSOR, ...).
 void surface_set_cursor(HCURSOR cursor);
+#ifdef __EMSCRIPTEN__
+// Browser build: show this 8-bit picture (0 is transparent) as the pointer,
+// instead of drawing it into the frame, until surface_hide_game_cursor or
+// until surface_set_cursor shows a system cursor.
+void surface_show_game_cursor(const unsigned char* bits, long pitch, long width, long height, long hot_x, long hot_y);
+void surface_hide_game_cursor(void);
+#endif
 HWND surface_set_capture(HWND wnd);
 BOOL surface_release_capture(void);
 HWND surface_get_capture(void);

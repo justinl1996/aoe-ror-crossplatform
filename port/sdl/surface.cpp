@@ -144,6 +144,10 @@ void surface_present_palette(const PALETTEENTRY* entries) {
             0xFF000000u | ((Uint32) entries[i].peRed << 16) | ((Uint32) entries[i].peGreen << 8) | entries[i].peBlue;
 }
 
+Uint32 present_color(unsigned char index) {
+    return present_lut[index];
+}
+
 static void present_now(void) {
     SDL_RenderClear(present_renderer);
     if (zoom_is_active()) {

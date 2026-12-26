@@ -22,6 +22,8 @@ void window_invalidate_all(void);
 
 // surface.cpp: presenting, layout and coordinate mapping.
 void present_repaint(void);
+// A palette entry as 0xAARRGGBB, as presented.
+Uint32 present_color(unsigned char index);
 void present_destroy_target(void);
 int map_active(void);
 void map_client_to_game(POINT* point);

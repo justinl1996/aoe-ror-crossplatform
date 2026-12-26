@@ -8,6 +8,7 @@
   "emscripten_version": "6.0.13",
   "emsdk_dir": "build/third_party/emsdk",
   "sources": [
+    "port/web/cursor.cpp",
     "port/web/main_loop.cpp"
   ],
   "defines": [

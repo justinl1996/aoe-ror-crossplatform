@@ -411,8 +411,38 @@ int TMousePointer::update_mouse_position() {
     return 1;
 }
 
+#ifdef __EMSCRIPTEN__
+// Browser build only: the browser shows the cursor, so it follows the pointer
+// without waiting for the game (port/web/cursor.cpp). Nothing is drawn into
+// the frame. Returns 0 if the cursor's picture is not available.
+static int show_browser_cursor(TMousePointer* mouse, int at_once) {
+    ulong now = debug_timeGetTime((char*) "Mouseptr.cpp", 0);
+    if (mouse->Mouse_Mode != 0)
+        return 0;
+    mouse->update_mouse_position();
+    if (at_once == 0 && mouse->next_facet == mouse->last_facet && now - mouse->LastDrawTime < 16)
+        return 1;
+    TDrawArea* picture = mouse->cursors[mouse->next_facet];
+    if (picture == 0)
+        return 0;
+    unsigned char* bits = picture->Lock((char*) "mouseptr::browser", 1);
+    if (bits == 0)
+        return 0;
+    Shape_Info* info = mouse->Cursor_Shape->shape_info + mouse->next_facet;
+    surface_show_game_cursor(bits, picture->Pitch, info->Width, info->Height, info->Hotspot_X, info->Hotspot_Y);
+    picture->Unlock((char*) "mouseptr::browser");
+    mouse->last_facet = mouse->next_facet;
+    mouse->LastDrawTime = now;
+    return 1;
+}
+#endif
+
 void TMousePointer::draw(int dMode) {
     IDirectDrawClipper* lplpDDClipper;
+#ifdef __EMSCRIPTEN__
+    if (this->active != 0 && this->custom_draw != 0 && show_browser_cursor(this, dMode) != 0)
+        return;
+#endif
     lplpDDClipper = 0;
     if (this->active != 0 && this->custom_draw != 0) {
         ulong t = debug_timeGetTime("C:\\msdev\\work\\age1_x1\\Mouseptr.cpp", 739);
@@ -566,6 +596,9 @@ void TMousePointer::off() {
             this->render_area->DrawSystem->Paint(&this->restore_rect);
         }
         surface_set_cursor(NULL);
+#ifdef __EMSCRIPTEN__
+        surface_hide_game_cursor();
+#endif
         this->active = 0;
         this->reset();
     }
@@ -577,6 +610,11 @@ void TMousePointer::on(void) {
             surface_set_cursor(LoadCursorA(NULL, IDC_ARROW));
         }
         this->active = 1;
+#ifdef __EMSCRIPTEN__
+        // A still pointer over a paused game may bring no draw call for a while.
+        if (this->custom_draw != 0)
+            show_browser_cursor(this, 1);
+#endif
     }
 }
 
@@ -604,6 +642,11 @@ void TMousePointer::center() {
 
 void TMousePointer::Poll() {
     IDirectDrawClipper* lplpDDClipper;
+#ifdef __EMSCRIPTEN__
+    if (this->active != 0 && this->custom_draw != 0 && this->GameMode != 0 && this->GameEnabled != 0
+        && show_browser_cursor(this, 0) != 0)
+        return;
+#endif
     lplpDDClipper = 0;
     if (this->active != 0 && this->custom_draw != 0 && this->GameMode != 0 && this->GameEnabled != 0) {
         ulong t = debug_timeGetTime("C:\\msdev\\work\\age1_x1\\Mouseptr.cpp", 1070);

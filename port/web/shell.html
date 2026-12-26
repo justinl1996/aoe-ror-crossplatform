@@ -11,6 +11,8 @@
   #canvas { display: block; position: absolute; inset: 0; margin: auto; background: #000;
             max-width: 100%; max-height: 100%; width: auto; height: auto;
             image-rendering: pixelated; outline: none; }
+  /* The game's own cursor (port/web/cursor.cpp), over the inline one SDL sets. */
+  #canvas.game-cursor { cursor: var(--game-cursor) !important; }
   #panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   #box { max-width: 34em; padding: 1.5em 2em; border: 1px solid var(--muted); background: #0d0b06; }
   #box h1 { font-size: 1.25em; margin: 0 0 .5em; color: var(--accent); }
