@@ -102,6 +102,12 @@ struct WindowTimer {
     UINT id;
     SDL_TimerID sdl_id;
     volatile int due;
+#ifdef __EMSCRIPTEN__
+    // SDL's timers are the page's, which browsers slow to one call a second
+    // or a minute in a hidden tab; these are read from the clock instead.
+    Uint32 interval;
+    Uint32 next;
+#endif
 };
 
 static WindowTimer window_timers[MAX_TIMERS];
@@ -122,6 +128,12 @@ static Uint32 SDLCALL timer_callback(Uint32 interval, void* param) {
     return interval;
 }
 
+static void timer_remove(WindowTimer* timer) {
+#ifndef __EMSCRIPTEN__
+    SDL_RemoveTimer(timer->sdl_id);
+#endif
+}
+
 UINT surface_set_timer(HWND wnd, UINT id, UINT elapse) {
     if (wnd != sdl_hwnd || sdl_hwnd == 0)
 #ifdef _WIN32
@@ -131,7 +143,7 @@ UINT surface_set_timer(HWND wnd, UINT id, UINT elapse) {
 #endif
     for (int i = 0; i < MAX_TIMERS; ++i) {
         if (window_timers[i].sdl_id != 0 && window_timers[i].id == id) {
-            SDL_RemoveTimer(window_timers[i].sdl_id);
+            timer_remove(&window_timers[i]);
             window_timers[i].sdl_id = 0;
         }
     }
@@ -139,6 +151,12 @@ UINT surface_set_timer(HWND wnd, UINT id, UINT elapse) {
         if (window_timers[i].sdl_id == 0) {
             window_timers[i].id = id;
             window_timers[i].due = 0;
+#ifdef __EMSCRIPTEN__
+            window_timers[i].interval = elapse > 0 ? elapse : 1;
+            window_timers[i].next = SDL_GetTicks() + window_timers[i].interval;
+            window_timers[i].sdl_id = 1;  // in use
+            return id;
+#endif
             window_timers[i].sdl_id = SDL_AddTimer(elapse > 0 ? elapse : 1, timer_callback, &window_timers[i]);
             return window_timers[i].sdl_id != 0 ? id : 0;
         }
@@ -155,7 +173,7 @@ BOOL surface_kill_timer(HWND wnd, UINT id) {
 #endif
     for (int i = 0; i < MAX_TIMERS; ++i) {
         if (window_timers[i].sdl_id != 0 && window_timers[i].id == id) {
-            SDL_RemoveTimer(window_timers[i].sdl_id);
+            timer_remove(&window_timers[i]);
             window_timers[i].sdl_id = 0;
             window_timers[i].due = 0;
             return TRUE;
@@ -565,6 +583,28 @@ static void activate(int active) {
     }
 }
 
+#ifdef __EMSCRIPTEN__
+static int page_visible = 1;
+static int background_running = 0;
+
+void surface_set_background_running(int running) {
+    background_running = running != 0;
+    activate(page_visible != 0 || background_running != 0);
+}
+
+static void page_set_visible(int visible) {
+    page_visible = visible;
+    if (visible == 0)
+        memset(key_state, 0, sizeof(key_state));  // the page misses the key releases
+    else if (window_app_active != 0) {
+        // The game ran on, but SDL shows nothing in a hidden tab.
+        window_invalidate_all();
+        present_repaint();
+    }
+    activate(page_visible != 0 || background_running != 0);
+}
+#endif
+
 static void translate_event(const SDL_Event* event) {
     switch (event->type) {
         case SDL_KEYDOWN:
@@ -622,12 +662,12 @@ static void translate_event(const SDL_Event* event) {
                 // In a browser the page's focus comes and goes (the address
                 // bar, the developer tools, a click outside the canvas), and a
                 // page may never get a focus event at all. The game is active
-                // while its tab is visible.
+                // while its tab is visible, and during a game always.
                 case SDL_WINDOWEVENT_SHOWN:
-                    activate(1);
+                    page_set_visible(1);
                     break;
                 case SDL_WINDOWEVENT_HIDDEN:
-                    activate(0);
+                    page_set_visible(0);
                     break;
 #else
                 case SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -695,6 +735,12 @@ static int take_message(MSG* msg) {
         return 1;
     }
     for (int i = 0; i < MAX_TIMERS; ++i) {
+#ifdef __EMSCRIPTEN__
+        if (window_timers[i].sdl_id != 0 && (Sint32) (SDL_GetTicks() - window_timers[i].next) >= 0) {
+            window_timers[i].next = SDL_GetTicks() + window_timers[i].interval;
+            window_timers[i].due = 1;
+        }
+#endif
         if (window_timers[i].sdl_id != 0 && window_timers[i].due != 0) {
             window_timers[i].due = 0;
             msg->message = WM_TIMER;
@@ -841,6 +887,12 @@ HWND surface_get_foreground_window(void) {
 #ifdef _WIN32
         return GetForegroundWindow();
 #else
+        return 0;
+#endif
+#ifdef __EMSCRIPTEN__
+    // Not in a hidden tab, so that the map does not scroll there: the pointer
+    // usually left over the page's top edge.
+    if (page_visible == 0)
         return 0;
 #endif
     return window_app_active != 0 ? sdl_hwnd : 0;
@@ -1149,7 +1201,7 @@ void surface_destroy_main_window(void) {
     present_destroy_target();
     for (int i = 0; i < MAX_TIMERS; ++i) {
         if (window_timers[i].sdl_id != 0) {
-            SDL_RemoveTimer(window_timers[i].sdl_id);
+            timer_remove(&window_timers[i]);
             window_timers[i].sdl_id = 0;
         }
     }

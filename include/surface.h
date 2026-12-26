@@ -54,6 +54,8 @@ void surface_set_cursor(HCURSOR cursor);
 // until surface_set_cursor shows a system cursor.
 void surface_show_game_cursor(const unsigned char* bits, long pitch, long width, long height, long hot_x, long hot_y);
 void surface_hide_game_cursor(void);
+// Browser build: keep the game active while its tab is hidden.
+void surface_set_background_running(int running);
 #endif
 HWND surface_set_capture(HWND wnd);
 BOOL surface_release_capture(void);

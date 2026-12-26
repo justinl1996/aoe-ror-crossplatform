@@ -473,6 +473,15 @@ the Linux port.
   trailed the pointer. Its picture is now the canvas's CSS cursor, scaled
   with the canvas and at most 32 CSS pixels (browsers replace a larger one
   with the arrow at the page's edge). Menus use the system arrow, as before.
+- **A game runs on in a hidden tab** (2026-12-26). Browsers stop the frame
+  function there, which froze the game and would stall a lockstep multiplayer
+  game for everyone. During a game, and throughout multiplayer, a timer in a
+  Web Worker drives the game instead (`port/web/main_loop.cpp`), and the game
+  stays active when its tab is hidden, so single-player no longer pauses
+  itself there. Other menus and the scenario editor still stop. The game's 50 ms `WM_TIMER`, which runs
+  the waiting and setup screens, is read from the clock in the message loop,
+  because browsers slow the page's own timers in a hidden tab. A browser may
+  still freeze or discard a whole page to save power; nothing here prevents it.
 - **Not yet:**
   - the folder picker and drop by hand;
   - sound heard (headless browsers have no audio output here);

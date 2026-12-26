@@ -918,6 +918,16 @@ int RGE_Base_Game::run_step(int* exit_code) {
     return RunStepMessage;
 }
 
+#ifdef __EMSCRIPTEN__
+// Whether to keep running in a hidden browser tab (port/web/main_loop.cpp): a
+// game in progress, paused or not, or anywhere in multiplayer. The other menus
+// and the scenario editor stop.
+int RGE_Base_Game::runs_in_background() const {
+    return this->multiplayerGame() != 0 || this->prog_mode == ProgModeGame || this->prog_mode == ProgModeGameTempPaused
+        || this->prog_mode == ProgModeGameOver;
+}
+#endif
+
 extern int startLoggingAI;
 
 #include <mbstring.h>

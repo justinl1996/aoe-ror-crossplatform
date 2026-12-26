@@ -415,6 +415,9 @@ class RGE_Base_Game {
     // RunStepIdle after idle work or when there was nothing to do.
     enum RunStep { RunStepQuit = 0, RunStepMessage = 1, RunStepIdle = 2 };
     int run_step(int* exit_code);
+#ifdef __EMSCRIPTEN__
+    int runs_in_background() const;
+#endif
     virtual LRESULT CALLBACK wnd_proc(HWND wnd, UINT msg, WPARAM wparam, LPARAM lparam);
     virtual void set_prog_mode(int value) {
         this->prog_mode = value;
