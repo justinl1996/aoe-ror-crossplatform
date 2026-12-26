@@ -3517,7 +3517,7 @@ void TRIBE_Screen_Game::reset_score_display() {
         if (rge_base_game->multiplayerGame() != 0 && comm->GetPlayerHumanity(score->comm_id) == ME_HUMAN
             && score->comm_id != comm->WhoAmI()) {
             unsigned long ping = comm->Speed->GetPlayerLatency(score->comm_id);
-            sprintf(str + strlen(str), ping <= 30 ? "  <=%lu ms" : "  %lu ms", ping);
+            sprintf(str + strlen(str), ping <= 30 ? " (<%lu ms)" : " (%lu ms)", ping);
         }
 #endif
 
