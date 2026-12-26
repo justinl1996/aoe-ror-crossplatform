@@ -35,6 +35,11 @@
 #define GAME_CHAT_WIDTH  620
 #define GAME_SCORE_WIDTH 200
 #endif
+#ifdef __EMSCRIPTEN__
+#define GAME_SCORE_PANEL_WIDTH 420 // room for the ping after a long name
+#else
+#define GAME_SCORE_PANEL_WIDTH GAME_SCORE_WIDTH
+#endif
 
 static char s_Game_Screen[] = "Game Screen";
 static char s_Help_Dialog[] = "Help Dialog";
@@ -902,7 +907,7 @@ long TRIBE_Screen_Game::handle_size(long win_wid, long win_hgt) {
     do {
         if (this->score_panel[score_index] != 0) {
             this->score_panel[score_index]->set_positioning(
-                TPanel::PositionRightBottom, 4, 0, 4, score_index == 7 ? 4 : 0, GAME_SCORE_WIDTH, GAME_SCORE_WIDTH, GAME_OVERLAY_ROW, GAME_OVERLAY_ROW, 0, 0, 0,
+                TPanel::PositionRightBottom, 4, 0, 4, score_index == 7 ? 4 : 0, GAME_SCORE_PANEL_WIDTH, GAME_SCORE_PANEL_WIDTH, GAME_OVERLAY_ROW, GAME_OVERLAY_ROW, 0, 0, 0,
                 score_index == 7 ? 0 : this->score_panel[score_index + 1]
             );
         }
@@ -3387,6 +3392,14 @@ void TRIBE_Screen_Game::reset_score_display() {
         }
 
         sprintf(str, "%s: %d/%d", comm->GetPlayerName(score->comm_id), score->player_score, score->team_score);
+#ifdef __EMSCRIPTEN__
+        // Show the ping to each other human player. SetActualLatency never stores less than 30.
+        if (rge_base_game->multiplayerGame() != 0 && comm->GetPlayerHumanity(score->comm_id) == ME_HUMAN
+            && score->comm_id != comm->WhoAmI()) {
+            unsigned long ping = comm->Speed->GetPlayerLatency(score->comm_id);
+            sprintf(str + strlen(str), ping <= 30 ? "  <=%lu ms" : "  %lu ms", ping);
+        }
+#endif
 
         RGE_Player* player = this->world->players[score->player_id];
         unsigned long font_color1;
