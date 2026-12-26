@@ -5,6 +5,9 @@
 #include "../../include/surface.h"
 #include "sdl_internal.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 // ---------------------------------------------------------------------------
 // Presenting the primary surface.
 //
@@ -36,6 +39,13 @@ static long zoom_view_h = 0;
 static int zoom_level = 0;
 static const float zoom_levels[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f };
 static const int ZOOM_LEVEL_COUNT = 5;
+
+// Text shown over the zoomed viewport at its normal size: a picture the size
+// of the frame, transparent where there is no text.
+static SDL_Texture* zoom_overlay_texture = 0;
+static Uint32* zoom_overlay_pixels = 0;
+static long zoom_overlay_width = 0;
+static long zoom_overlay_height = 0;
 
 static int zoom_is_active(void) {
     return zoom_enabled != 0 && zoom_suspended == 0 && zoom_level > 0 && zoom_view_w > 0 && zoom_view_h > 0;
@@ -88,9 +98,66 @@ void surface_zoom_step(int delta) {
     }
 }
 
+static void zoom_overlay_destroy(void) {
+    if (zoom_overlay_texture != 0)
+        SDL_DestroyTexture(zoom_overlay_texture);
+    zoom_overlay_texture = 0;
+    free(zoom_overlay_pixels);
+    zoom_overlay_pixels = 0;
+}
+
+int surface_zoom_is_active(void) {
+    return zoom_is_active();
+}
+
+void surface_zoom_overlay_clear(void) {
+    if (present_renderer == 0 || present_width <= 0 || present_height <= 0)
+        return;
+    if (zoom_overlay_width != present_width || zoom_overlay_height != present_height)
+        zoom_overlay_destroy();
+    if (zoom_overlay_texture == 0) {
+        zoom_overlay_width = present_width;
+        zoom_overlay_height = present_height;
+        zoom_overlay_pixels = (Uint32*) malloc(present_width * present_height * sizeof(Uint32));
+        zoom_overlay_texture = SDL_CreateTexture(
+            present_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, present_width, present_height
+        );
+        if (zoom_overlay_pixels == 0 || zoom_overlay_texture == 0) {
+            zoom_overlay_destroy();
+            return;
+        }
+        SDL_SetTextureBlendMode(zoom_overlay_texture, SDL_BLENDMODE_BLEND);
+    }
+    memset(zoom_overlay_pixels, 0, zoom_overlay_width * zoom_overlay_height * sizeof(Uint32));
+}
+
+void surface_zoom_overlay_draw(const unsigned char* bits, long pitch, long width, long height, long x, long y,
+                               unsigned char transparent) {
+    if (zoom_overlay_pixels == 0)
+        return;
+    for (long row = 0; row < height; ++row) {
+        if (y + row < 0 || y + row >= zoom_overlay_height)
+            continue;
+        const unsigned char* in = bits + row * pitch;
+        Uint32* out = zoom_overlay_pixels + (y + row) * zoom_overlay_width;
+        for (long column = 0; column < width; ++column) {
+            if (in[column] != transparent && x + column >= 0 && x + column < zoom_overlay_width)
+                out[x + column] = present_lut[in[column]];
+        }
+    }
+}
+
+void surface_zoom_overlay_show(void) {
+    if (zoom_overlay_texture == 0)
+        return;
+    SDL_UpdateTexture(zoom_overlay_texture, 0, zoom_overlay_pixels, zoom_overlay_width * sizeof(Uint32));
+    present_pending = 1;
+}
+
 static void layout_apply(void);
 
 void present_destroy_target(void) {
+    zoom_overlay_destroy();
     if (present_texture != 0) {
         SDL_DestroyTexture(present_texture);
         present_texture = 0;
@@ -159,6 +226,8 @@ static void present_now(void) {
         zoom_src_rect(&src);
         SDL_Rect dst = { (int) zoom_view_x, (int) zoom_view_y, (int) zoom_view_w, (int) zoom_view_h };
         SDL_RenderCopy(present_renderer, present_texture, &src, &dst);
+        if (zoom_overlay_texture != 0)
+            SDL_RenderCopy(present_renderer, zoom_overlay_texture, &dst, &dst);
         int bot_y = (int) (zoom_view_y + zoom_view_h);
         if (bot_y < present_height) {
             SDL_Rect bot = { 0, bot_y, (int) present_width, (int) (present_height - bot_y) };

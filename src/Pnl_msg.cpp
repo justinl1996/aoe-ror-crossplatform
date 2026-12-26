@@ -200,6 +200,17 @@ void TMessagePanel::draw(void) {
 
     this->draw_setup(0);
 
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+    // The game screen shows the text over the zoomed map (show_zoom_text).
+    if (surface_zoom_is_active() != 0 && this->ImageBuffer != 0) {
+        if (this->need_restore != 0) {
+            this->render_to_image_buffer();
+            this->need_restore = 0;
+        }
+        goto finish;
+    }
+#endif
+
     if (this->ImageTextActive != 0 && this->ImageBuffer != 0) {
         if (this->need_restore != 0) {
             this->render_to_image_buffer();

@@ -957,6 +957,58 @@ long TRIBE_Screen_Game::handle_size(long win_wid, long win_hgt) {
     return 0;
 }
 
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+// The mouse-wheel zoom crops the map view, which would cut off the text drawn
+// over it (scores, chat, messages). While zoomed, TMessagePanel::draw leaves
+// the text out and this shows it over the map at its normal size and place.
+static int zoom_text_active = 0;
+static unsigned long zoom_text_state = 0;
+
+static void show_zoom_text(TMessagePanel** panels, int count) {
+    // Rebuild only when a panel has changed.
+    unsigned long state = 1;
+    int i;
+    for (i = 0; i < count; ++i) {
+        TMessagePanel* panel = panels[i];
+        int shown = panel != 0 && panel->active != 0 && panel->showing_message != 0 && panel->ImageTextActive != 0;
+        state = state * 31 + shown;
+        if (shown) {
+            state = state * 31 + panel->display_changed_count;
+            state = state * 31 + panel->UsedScreenRect.left;
+            state = state * 31 + panel->UsedScreenRect.top;
+        }
+    }
+    if (state == zoom_text_state)
+        return;
+    zoom_text_state = state;
+
+    surface_zoom_overlay_clear();
+    for (i = 0; i < count; ++i) {
+        TMessagePanel* panel = panels[i];
+        if (panel == 0 || panel->active == 0 || panel->showing_message == 0 || panel->ImageTextActive == 0)
+            continue;
+        TDrawArea* image = panel->ImageBuffer;
+        if (image == 0 || image->Lock(s_scr_game_draw, 1) == 0)
+            continue;
+        tagRECT from = panel->UsedImageRect;
+        long left = from.left < 0 ? 0 : from.left;
+        long top = from.top < 0 ? 0 : from.top;
+        long right = from.right > image->Width ? image->Width : from.right;
+        long bottom = from.bottom > image->Height ? image->Height : from.bottom;
+        if (left < right && top < bottom) {
+            unsigned char* row = (unsigned char*) image->CurDisplayOffsets[top];
+            long pitch = bottom - top > 1 ? (unsigned char*) image->CurDisplayOffsets[top + 1] - row : 0;
+            surface_zoom_overlay_draw(
+                row + left, pitch, right - left, bottom - top, panel->UsedScreenRect.left + left - from.left,
+                panel->UsedScreenRect.top + top - from.top, 1
+            );
+        }
+        image->Unlock(s_scr_game_draw);
+    }
+    surface_zoom_overlay_show();
+}
+#endif
+
 long TRIBE_Screen_Game::handle_paint() {
     surface_set_zoom_suspended(panel_system.modalPanel() != 0);
     if (this->render_area == 0) {
@@ -974,6 +1026,26 @@ long TRIBE_Screen_Game::handle_paint() {
     if (surface_is_iconic(this->render_area->Wnd) != 0) {
         return 0;
     }
+
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+    TMessagePanel* zoom_text[23] = { this->text_line_panel, this->message_panel,  this->message_panel2,
+                                     this->message_panel3,  this->message_panel4, this->message_panel5,
+                                     this->message_panel6 };
+    for (int text_index = 0; text_index < 8; ++text_index) {
+        zoom_text[7 + text_index] = this->chat_panel[text_index];
+        zoom_text[15 + text_index] = this->score_panel[text_index];
+    }
+    if (surface_zoom_is_active() != zoom_text_active) {
+        // The text moves into or out of the map picture: redraw all of it.
+        zoom_text_active = surface_zoom_is_active();
+        zoom_text_state = 0;
+        for (int changed_index = 0; changed_index < 23; ++changed_index) {
+            if (zoom_text[changed_index] != 0)
+                zoom_text[changed_index]->display_changed_count++;
+        }
+        this->need_redraw = TPanel::RedrawImmediate;
+    }
+#endif
 
     unsigned long first_time = debug_timeGetTime(s_scr_game_cpp, 1450);
 
@@ -1022,6 +1094,11 @@ long TRIBE_Screen_Game::handle_paint() {
         }
     }
 
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+    if (zoom_text_active != 0)
+        show_zoom_text(zoom_text, 23);
+#endif
+
     rge_base_game->add_to_timing(0x11, other_time);
     this->just_drawn = 0;
     return 0;
@@ -1036,6 +1113,11 @@ long TRIBE_Screen_Game::handle_idle() {
         color_log(0x5F, 0x4C, 5);
         rge_base_game->enable_input();
     }
+
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+    if (surface_zoom_is_active() != zoom_text_active)
+        this->set_redraw(TPanel::RedrawImmediate);
+#endif
 
     color_log(0x5F, 0x16, 5);
     int mode = rge_base_game->prog_mode;

@@ -78,6 +78,17 @@ void surface_set_mouse_input(int enabled);
 // In-game viewport mouse-wheel zoom (port/sdl/surface.cpp).
 void surface_set_zoom_viewport(int enabled, long x, long y, long w, long h);
 void surface_set_zoom_suspended(int suspended);
+#if !defined(_MSC_VER) || _MSC_VER > 1200
+// Text over the zoomed viewport, which must not be cropped and enlarged with
+// it. While the zoom is active the game leaves such text out of the frame and
+// gives it here: clear, then draw each 8-bit picture (transparent is the index
+// not drawn) at its place in the frame, then show.
+int surface_zoom_is_active(void);
+void surface_zoom_overlay_clear(void);
+void surface_zoom_overlay_draw(const unsigned char* bits, long pitch, long width, long height, long x, long y,
+                               unsigned char transparent);
+void surface_zoom_overlay_show(void);
+#endif
 // A message box (MessageBoxA's MB_ICON* flags choose its look), and the
 // default beep (nothing where there is none).
 void surface_message_box(const char* text, const char* title, UINT type);
