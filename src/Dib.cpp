@@ -499,7 +499,7 @@ int __cdecl DibCheckTrans(BITMAPINFO256* DibInfo, TRANSINFO* TransInfo, unsigned
 
     GetDibDim(DibInfo, tw, h, orien);
     w = DibInfo->bmiHeader.biWidth;
-    TransInfo->LineInfo = (LINEINFO*) malloc(h << 4);
+    TransInfo->LineInfo = (LINEINFO*) malloc(h * sizeof(LINEINFO));
     if (TransInfo->LineInfo == 0)
         return 1;
 

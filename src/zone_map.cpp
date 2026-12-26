@@ -146,7 +146,7 @@ uchar RGE_Zone_Map::do_zone_map() {
                         group_counter++;
                     }
                     x++;
-                    row_offset += 0x18;
+                    row_offset += sizeof(RGE_Tile);
                 } while (x < map_height);
             }
             y++;

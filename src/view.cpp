@@ -526,8 +526,8 @@ int RGE_View::create_surfaces() {
         }
 
         int v = this->pnl_hgt + 0x1c2;
-        this->prior_objs = new DClipInfo_List(v + v, v, 0x40, -200, this->pnl_hgt + 0xf9, 0x28);
-        this->futur_objs = new DClipInfo_List(v + v, v, 0x40, -200, this->pnl_hgt + 0xf9, 0x28);
+        this->prior_objs = new DClipInfo_List(v + v, v, sizeof(DClipInfo_Node), -200, this->pnl_hgt + 0xf9, 0x28);
+        this->futur_objs = new DClipInfo_List(v + v, v, sizeof(DClipInfo_Node), -200, this->pnl_hgt + 0xf9, 0x28);
 
         this->prior_objs->SetDrawRegion(0, 0, this->pnl_wid - 1, this->pnl_hgt - 1);
         this->futur_objs->SetDrawRegion(0, 0, this->pnl_wid - 1, this->pnl_hgt - 1);
@@ -1875,6 +1875,11 @@ long RGE_View::view_function(
     return result;
 }
 
+// Bytes compared from Shape on to find clip nodes unchanged since the last frame:
+// 0x34 and 0x24 in the original, more where pointers are 64-bit.
+#define CLIP_NODE_GDI_COMPARE_SIZE ((int) sizeof(DClipInfo_Node) - (int) FIELD_OFFSET(DClipInfo_Node, Shape))
+#define CLIP_NODE_SHAPE_COMPARE_SIZE ((int) (FIELD_OFFSET(DClipInfo_Node, x1) - FIELD_OFFSET(DClipInfo_Node, Shape)))
+
 long RGE_View::view_function_terrain(unsigned char function_mode_in, tagRECT save_render_rect) {
     int start_map_x;
     int start_row;
@@ -2542,7 +2547,7 @@ no_mouse_process: {
                             DClipInfo_Node* old_node = this->prior_objs->Draw_Clip_Nodes[line];
                             int add_node = 1;
                             while (old_node != 0) {
-                                int compare_size = new_node->Node_Type != 0 ? 0x34 : 0x24;
+                                int compare_size = new_node->Node_Type != 0 ? CLIP_NODE_GDI_COMPARE_SIZE : CLIP_NODE_SHAPE_COMPARE_SIZE;
                                 if (memcmp(&new_node->Shape, &old_node->Shape, compare_size) == 0) {
                                     add_node = 0;
                                     Clip_remove++;
@@ -2574,7 +2579,7 @@ no_mouse_process: {
                                 DClipInfo_Node* new_node2 = this->futur_objs->Draw_Clip_Nodes[line];
                                 int add_node = 1;
                                 while (new_node2 != 0) {
-                                    int compare_size = old_node->Node_Type != 0 ? 0x34 : 0x24;
+                                    int compare_size = old_node->Node_Type != 0 ? CLIP_NODE_GDI_COMPARE_SIZE : CLIP_NODE_SHAPE_COMPARE_SIZE;
                                     if (memcmp(&new_node2->Shape, &old_node->Shape, compare_size) == 0) {
                                         add_node = 0;
                                         break;

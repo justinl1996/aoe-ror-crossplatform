@@ -539,7 +539,7 @@ void RGE_Map::clear_map_view_info() {
                     view_data[1] = 0;
                     view_data[2] = 0;
                     view_data[3] = 0xff;
-                    view_data += 0x18;
+                    view_data += sizeof(RGE_Tile);
                     col = col + 1;
                 } while (col < this->map_width);
             }
