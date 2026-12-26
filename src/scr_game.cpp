@@ -91,7 +91,7 @@ TRIBE_Screen_Game::TRIBE_Screen_Game() : TScreenPanel(s_Game_Screen) {
     }
     this->log_text = 0;
     this->log_scrollbar = 0;
-    for (i = 0; i < 17; ++i) {
+    for (i = 0; i < GAME_BUTTON_COUNT; ++i) {
         this->button_panel[i] = 0;
     }
     this->text_line_panel = 0;
@@ -257,7 +257,7 @@ TRIBE_Screen_Game::TRIBE_Screen_Game() : TScreenPanel(s_Game_Screen) {
 
     font = rge_base_game->get_font(GAME_BAR_FONT);
     TDigital* sound = rge_base_game->get_sound(1);
-    for (i = 0; i < 0x11; i++) {
+    for (i = 0; i < GAME_BUTTON_COUNT; i++) {
         this->button_panel[i] = new TRIBE_Panel_Button(
             this->render_area, this, sound, font->font, font->font_wid, font->font_hgt,
             (i < 0x0c) ? this->button_border1_pic : this->button_border2_pic
@@ -309,6 +309,17 @@ TRIBE_Screen_Game::TRIBE_Screen_Game() : TScreenPanel(s_Game_Screen) {
     this->button_panel[16]->set_text(0, STRING_ID_SCORE_BUTTON_SHORTCUT);
     this->get_string(STRING_ID_SCORE_BUTTON_MESSAGE, str, 512);
     this->button_panel[16]->set_text_msg(str);
+#ifdef __EMSCRIPTEN__
+    this->button_panel[17]->set_id(0, TRIBE_UI_COMMAND_IDLE_VILLAGER, 0);
+    this->button_panel[17]->set_help_info(-1, -1);
+    this->button_panel[17]->setDrawType(TButtonPanel::DrawText);
+    this->button_panel[17]->set_bevel_info(
+        4, this->bevel_color1, this->bevel_color2, this->bevel_color3, this->bevel_color4, this->bevel_color5, this->bevel_color6
+    );
+    this->button_panel[17]->tribe_button_type = 3;
+    this->button_panel[17]->set_text(0, "I");
+    this->button_panel[17]->set_text_msg("Next idle villager (.)");
+#endif
 
     {
         font = rge_base_game->get_font(GAME_OVERLAY_FONT);
@@ -508,7 +519,7 @@ TRIBE_Screen_Game::TRIBE_Screen_Game() : TScreenPanel(s_Game_Screen) {
         }
         tool_box->set_active(0);
     }
-    for (i = 0; i < 0x11; i++) {
+    for (i = 0; i < GAME_BUTTON_COUNT; i++) {
         (this->button_panel[i])->set_z_order(1, 0);
     }
     this->handle_size(this->pnl_wid, this->pnl_hgt);
@@ -649,7 +660,7 @@ TRIBE_Screen_Game::~TRIBE_Screen_Game() {
             this->chat_panel[i] = 0;
         }
     }
-    for (i = 0; i < 17; i++) {
+    for (i = 0; i < GAME_BUTTON_COUNT; i++) {
         if (this->button_panel[i] != 0) {
             delete this->button_panel[i];
             this->button_panel[i] = 0;
@@ -785,6 +796,9 @@ void TRIBE_Screen_Game::set_map_buttons_redraw(TPanel::RedrawMode redraw_mode) {
     }
     this->button_panel[15]->set_redraw(redraw_mode);
     this->button_panel[16]->set_redraw(redraw_mode);
+#ifdef __EMSCRIPTEN__
+    this->button_panel[17]->set_redraw(redraw_mode);
+#endif
 }
 
 long TRIBE_Screen_Game::handle_size(long win_wid, long win_hgt) {
@@ -860,6 +874,12 @@ long TRIBE_Screen_Game::handle_size(long win_wid, long win_hgt) {
     this->button_panel[15]->tribe_button_type = 3;
     this->button_panel[16]->set_fixed_position(screen_w - 35, bottom_top + 8, 30, 30);
     this->button_panel[16]->tribe_button_type = 3;
+#ifdef __EMSCRIPTEN__
+    // The free corner left of the map; narrow screens have command buttons there.
+    this->button_panel[17]->set_fixed_position(screen_w - 233, bottom_top + 8, 30, 30);
+    this->button_panel[17]->tribe_button_type = 3;
+    this->button_panel[17]->set_active(screen_w >= 800);
+#endif
 
     this->more_cancel_pic = this->button_cmd_pic;
     this->more_frame = 0xB;
@@ -1905,7 +1925,7 @@ long TRIBE_Screen_Game::action(TPanel* from_panel, long action_in, uintptr_t act
     }
 
     if (action_in == 1 || action_in == 4) {
-        for (int i = 0; i < 17; ++i) {
+        for (int i = 0; i < GAME_BUTTON_COUNT; ++i) {
             if (from_panel == this->button_panel[i]) {
                 this->do_button_action(action_val1, action_val2, action_in == 4);
                 return 1;
@@ -1997,6 +2017,12 @@ named_base_action:
 }
 
 void TRIBE_Screen_Game::do_button_action(int action_in, int action2_in, int right_btn) {
+#ifdef __EMSCRIPTEN__
+    if (action_in == TRIBE_UI_COMMAND_IDLE_VILLAGER) {
+        this->key_down_action(0xBE, 1, 0, 0, 0); // the '.' key
+        return;
+    }
+#endif
     if (allow_user_commands != 0) {
         switch (action_in) {
             case TRIBE_UI_COMMAND_WORK:
@@ -2224,6 +2250,12 @@ void TRIBE_Screen_Game::player_changed(int old_player_id, int new_player_id) {
                 4, this->bevel_color1, this->bevel_color2, this->bevel_color3, this->bevel_color4, this->bevel_color5,
                 this->bevel_color6
             );
+#ifdef __EMSCRIPTEN__
+            this->button_panel[17]->set_bevel_info(
+                4, this->bevel_color1, this->bevel_color2, this->bevel_color3, this->bevel_color4, this->bevel_color5,
+                this->bevel_color6
+            );
+#endif
 
             if (this->button_border1_pic != 0) {
                 delete this->button_border1_pic;
@@ -2279,7 +2311,7 @@ void TRIBE_Screen_Game::player_changed(int old_player_id, int new_player_id) {
                 this->game_screen_pic = new TShape(str, fallback_id);
             }
 
-            for (int i = 0; i < 0x11; ++i) {
+            for (int i = 0; i < GAME_BUTTON_COUNT; ++i) {
                 this->button_panel[i]->border_pic = (i < 0x0C) ? this->button_border1_pic : this->button_border2_pic;
             }
 
@@ -2300,6 +2332,9 @@ void TRIBE_Screen_Game::player_changed(int old_player_id, int new_player_id) {
                 this->button_panel[14]->set_text_color(0, 0xFFFFFF, 0);
                 this->button_panel[15]->set_text_color(0, 0xFFFFFF, 0);
                 this->button_panel[16]->set_text_color(0, 0xFFFFFF, 0);
+#ifdef __EMSCRIPTEN__
+                this->button_panel[17]->set_text_color(0, 0xFFFFFF, 0);
+#endif
             } else {
                 this->inven_panel->set_text_color(0, 0xFFFFFF);
                 this->age_panel->set_text_color(0, 0xFFFFFF);
@@ -2308,6 +2343,9 @@ void TRIBE_Screen_Game::player_changed(int old_player_id, int new_player_id) {
                 this->button_panel[14]->set_text_color(0, 0, 0xFFFFFF);
                 this->button_panel[15]->set_text_color(0, 0, 0xFFFFFF);
                 this->button_panel[16]->set_text_color(0, 0, 0xFFFFFF);
+#ifdef __EMSCRIPTEN__
+                this->button_panel[17]->set_text_color(0, 0, 0xFFFFFF);
+#endif
             }
         }
     }
@@ -3659,7 +3697,7 @@ void TRIBE_Screen_Game::handle_mouse_pointing_at() {
 
     short found = -1;
     short i = 0;
-    while (i < 0x11) {
+    while (i < GAME_BUTTON_COUNT) {
         TRIBE_Panel_Button** slot = &this->button_panel[i];
         if ((*slot)->active != 0 && (*slot)->get_id() != -1 && (*slot)->hit_button(point.x, point.y) != 0) {
             found = i;

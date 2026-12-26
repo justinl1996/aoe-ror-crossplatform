@@ -44,6 +44,13 @@
 #include "scr_save.h"
 #include "scr_load.h"
 
+// Buttons of the game screen. The browser build adds the idle villager button.
+#ifdef __EMSCRIPTEN__
+#define GAME_BUTTON_COUNT 18
+#else
+#define GAME_BUTTON_COUNT 17
+#endif
+
 struct PLAYER_SCORE {
     int comm_id;
     int player_id;
@@ -88,7 +95,7 @@ class TRIBE_Screen_Game : public TScreenPanel {
     TRIBE_Diamond_Map_View* map_view;
     TRIBE_Panel_Inven* inven_panel;
     TRIBE_Panel_Object* object_panel;
-    TRIBE_Panel_Button* button_panel[17];
+    TRIBE_Panel_Button* button_panel[GAME_BUTTON_COUNT];
     TMessagePanel* text_line_panel;
     TTextPanel* quit_message_panel;
     TRIBE_Panel_Time* time_panel;
@@ -306,7 +313,7 @@ class TRIBE_Screen_Game : public TScreenPanel {
 };
 
 #if !defined(__LP64__) && !defined(_WIN64) && !defined(__wasm64__)
-typedef char scr_game_size_check[(sizeof(TRIBE_Screen_Game) == 0x7C4) ? 1 : -1];
+typedef char scr_game_size_check[(sizeof(TRIBE_Screen_Game) == 0x7C4 + (GAME_BUTTON_COUNT - 17) * 4) ? 1 : -1];
 #endif
 
 extern int disable_terrain_sounds;

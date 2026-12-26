@@ -80,6 +80,7 @@ struct RGE_Prog_Info;
 #define TRIBE_UI_COMMAND_REPAIR               0x1F
 #define TRIBE_UI_COMMAND_INCREMENT_QUEUE      0x20
 #define TRIBE_UI_COMMAND_DECREMENT_QUEUE      0x21
+#define TRIBE_UI_COMMAND_IDLE_VILLAGER        0x22 // browser build only
 
 struct MouseClickInfo {
     int object_group;
