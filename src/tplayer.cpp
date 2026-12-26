@@ -349,6 +349,28 @@ void TRIBE_Player::save(int outfile) {
     color_log(0x16, 0x5F, 2);
 }
 
+#ifdef __EMSCRIPTEN__
+// Multiplayer: how much game time a computer player's update covers, 0 if none
+// is due.
+//
+// The computer players run on the host and act by sending commands. An update
+// may repeat its orders until they arrive, about two turns later. The browser
+// build runs 100 world updates a second in multiplayer (com_spd.cpp), which made
+// that about 200 messages a second: more than the relay lets through, so every
+// turn waited for a growing queue. More than 254 commands in a turn also repeat
+// their one-byte sequence numbers, and the players' games can then run them in
+// different orders and go out of sync. The computer players therefore keep the
+// length of an original update, which starts at 90 ms, each at its own time.
+enum { WEB_AI_INTERVAL = 90 };
+
+static unsigned long web_ai_time_due(RGE_Game_World* world, int player_id) {
+    unsigned long offset = player_id * 10;
+    unsigned long updates =
+        (world->world_time + offset) / WEB_AI_INTERVAL - (world->old_world_time + offset) / WEB_AI_INTERVAL;
+    return updates * WEB_AI_INTERVAL;
+}
+#endif
+
 void TRIBE_Player::update() {
     this->update_time += this->world->world_time_delta_seconds;
     while (this->update_time > 1.0f) {
@@ -408,7 +430,17 @@ void TRIBE_Player::update() {
     if (this->playerAI && comm->ComputerPlayerGameStart() == 1) {
         if (this->world->currentUpdateComputerPlayer == -1)
             this->world->selectNextComputerPlayer(3);
+#ifdef __EMSCRIPTEN__
+        unsigned long update_delta = this->world->world_time_delta;
+        int multiplayer = rge_base_game->multiplayerGame();
+        if (multiplayer != 0)
+            this->world->world_time_delta = web_ai_time_due(this->world, this->id);
+        if (multiplayer == 0 || this->world->world_time_delta != 0)
+            this->playerAI->update(0);
+        this->world->world_time_delta = update_delta;
+#else
         this->playerAI->update(0);
+#endif
     }
     debug_random_on = old;
     debug_srand(tplayerSourceName, 631, seed);
