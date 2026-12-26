@@ -9,6 +9,8 @@
   "emsdk_dir": "build/third_party/emsdk",
   "sources": [
     "port/web/cursor.cpp",
+    "port/net/dplay_relay.cpp",
+    "port/net/relay_socket_web.cpp",
     "port/web/main_loop.cpp"
   ],
   "defines": [
@@ -27,6 +29,7 @@
     "-sMAXIMUM_MEMORY=2GB",
     "-sSTACK_SIZE=4MB",
     "-lidbfs.js",
+    "-lwebsocket.js",
     "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,addRunDependency,removeRunDependency"
   ]
 }

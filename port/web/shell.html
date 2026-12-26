@@ -193,7 +193,13 @@
     setStatus('Starting…');
   }
 
+  // The multiplayer relay (server/relay): on this page's own host, unless
+  // ?relay=ws://host:port/relay names another.
+  const relayUrl = params.get('relay')
+    || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/relay';
+
   window.Module = {
+    relayUrl: relayUrl,
     canvas: document.getElementById('canvas'),
     arguments: (params.get('args') || 'NOSTARTUP GAMECD').split(/\s+/).filter(Boolean),
     preRun: [() => {

@@ -613,6 +613,8 @@ HWND VFWAPIV MCIWndCreateA(HWND, HINSTANCE, DWORD, LPCSTR) {
     return 0;
 }
 
+// The wasm32 browser build has multiplayer (port/net/dplay_relay.cpp).
+#if !defined(AOE_WEB) || defined(__wasm64__)
 HRESULT WINAPI DirectPlayCreate(LPGUID, LPDIRECTPLAY* out, IUnknown*) {
     unsupported("Multiplayer (DirectPlay)");
     if (out != 0)
@@ -631,5 +633,6 @@ HRESULT WINAPI DirectPlayLobbyCreateA(LPGUID, LPDIRECTPLAYLOBBYA* out, IUnknown*
         *out = 0;
     return DPERR_UNAVAILABLE;
 }
+#endif
 
 }  // extern "C"

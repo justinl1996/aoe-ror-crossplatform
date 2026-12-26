@@ -19,6 +19,7 @@ Emscripten comes from emsdk (config/web.json says which version and where).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -35,7 +36,7 @@ from build_executable import source_plan
 from common import REPO_ROOT, load_build_modules, repo_path
 
 WEB_CONFIG = REPO_ROOT / "config/web.json"
-TREE_ROOTS = build_linux.TREE_ROOTS + ("port/web",)
+TREE_ROOTS = build_linux.TREE_ROOTS + ("port/net", "port/web")
 
 COMMON_FLAGS = [
     "-fdeclspec",          # __declspec(...) in the sources
@@ -95,6 +96,16 @@ def run(command: list, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run([str(c) for c in command], cwd=cwd, capture_output=True, text=True)
 
 
+def build_id(tree: Path, flags: list) -> str:
+    """Names the program: multiplayer only joins players whose builds match."""
+    digest = hashlib.sha256(" ".join(map(str, flags)).encode())
+    for name in TREE_ROOTS:
+        for path in sorted((tree / name).rglob("*")):
+            if path.is_file():
+                digest.update(str(path.relative_to(tree)).encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output-dir", default="build/web",
@@ -142,9 +153,11 @@ def main() -> int:
 
     optimize = ["-O0", "-g"] if args.debug else ["-O2"]
     mem64 = ["-sMEMORY64=1"] if args.memory64 else []
+    report["build_id"] = build_id(tree, [*COMMON_FLAGS, *optimize, *mem64, report["compiler"]])
     base = [*COMMON_FLAGS, *optimize, *mem64, *web_config["compile_flags"],
             "-I", tree / "port/web/include", "-I", tree / "port/linux/include", "-isystem", wine_include,
             "-I", tree / "include", *["-D" + d for d in web_config["defines"]],
+            f'-DAOE_BUILD_ID="{report["build_id"]}"',
             "-include", tree / "port/linux/include/aoe_linux.h", "-c"]
 
     def compile_one(source: str) -> dict:
