@@ -230,6 +230,9 @@ extern "C" int surface_string_table_load(void* handle, unsigned int id, char* bu
     StringTable* table = (StringTable*) handle;
     if (table == 0)
         return 0;
+    // LoadStringA used the low 16 bits. The build lists' names have ids above
+    // them (STRING_ID_AI_BUILD_LIST_FIRST).
+    id &= 0xFFFF;
     unsigned short block_id = (unsigned short) ((id >> 4) + 1);
     for (int i = 0; i < table->block_count; ++i) {
         if (table->block_ids[i] != block_id)
