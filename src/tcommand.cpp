@@ -4,12 +4,15 @@
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../include/basegame.h"
 #include "../include/game_globals.h"
+#include "../include/gather_pt.h"
 #include "../include/com_hand.h"
 #include "../include/debuglog.h"
 #include "../include/effects.h"
+#include "../include/map.h"
 #include "../include/panel_ez.h"
 #include "../include/scr_stms.h"
 #include "../include/stat_obj.h"
@@ -32,6 +35,21 @@ TRIBE_Command::TRIBE_Command(TRIBE_World* world, TCommunications_Handler* com_ha
 }
 
 extern int __cdecl debug_rand(char* file, int line);
+
+// Not in the original game: carries building rally points. See gather_pt.h.
+#define TRIBE_COMMAND_ID_GATHER_POINT 0x78
+
+struct TRIBE_Command_Gather_Point {
+    unsigned char command;
+    unsigned char player_id;
+    unsigned char has_point; // 0 clears the rally point
+    int bldg_id;
+    int target_id; // -1 for a point on the ground
+    float location_x;
+    float location_y;
+};
+
+static void do_command_gather_point(RGE_Game_World* world, TRIBE_Command_Gather_Point* order);
 
 void TRIBE_Command::do_command(void* order) {
     debug_rand("C:\\msdev\\work\\age1_x1\\tcommand.cpp", 63);
@@ -77,6 +95,9 @@ void TRIBE_Command::do_command(void* order) {
             return;
         case TRIBE_COMMAND_ID_QUEUE:
             do_command_queue((TRIBE_Command_Queue*) order);
+            return;
+        case TRIBE_COMMAND_ID_GATHER_POINT:
+            do_command_gather_point(this->world, (TRIBE_Command_Gather_Point*) order);
             return;
         default:
             RGE_Command::do_command(order);
@@ -1001,4 +1022,50 @@ void TRIBE_Command::command_queue(RGE_Static_Object* bldg_obj, short train_id, s
         L->Log("      >SEND CMD QUEUE (B=%d,T=%d,C=%d)", bldg_obj->id, (int) train_id, (int) train_count);
         this->submit(cmd, sizeof(TRIBE_Command_Queue));
     }
+}
+
+static void do_command_gather_point(RGE_Game_World* world, TRIBE_Command_Gather_Point* order) {
+    RGE_Static_Object* object = world->object(order->bldg_id);
+    if (object == 0 || object->type != 80 || object->owner == 0 || object->owner->id != order->player_id)
+        return;
+
+    TRIBE_Building_Object* building = (TRIBE_Building_Object*) object;
+    if (order->has_point == 0) {
+        building->has_gather_point = 0;
+        building->gather_point_target_id = -1;
+        return;
+    }
+
+    RGE_Map* map = world->map;
+    if (!building->can_set_gather_point() || !(order->location_x >= 0.0f && order->location_x < (float) map->map_width)
+        || !(order->location_y >= 0.0f && order->location_y < (float) map->map_height))
+        return;
+
+    building->has_gather_point = 1;
+    building->gather_point_x = order->location_x;
+    building->gather_point_y = order->location_y;
+    building->gather_point_target_id = order->target_id;
+}
+
+void command_gather_point(RGE_Command* commands, RGE_Static_Object* building, RGE_Static_Object* target, float x, float y) {
+    TRIBE_Command_Gather_Point cmd;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.command = TRIBE_COMMAND_ID_GATHER_POINT;
+    cmd.player_id = (unsigned char) building->owner->id;
+    cmd.has_point = 1;
+    cmd.bldg_id = building->id;
+    cmd.target_id = target != 0 ? target->id : -1;
+    cmd.location_x = x;
+    cmd.location_y = y;
+    commands->com_hand->new_command(&cmd, sizeof(cmd));
+}
+
+void command_clear_gather_point(RGE_Command* commands, RGE_Static_Object* building) {
+    TRIBE_Command_Gather_Point cmd;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.command = TRIBE_COMMAND_ID_GATHER_POINT;
+    cmd.player_id = (unsigned char) building->owner->id;
+    cmd.bldg_id = building->id;
+    cmd.target_id = -1;
+    commands->com_hand->new_command(&cmd, sizeof(cmd));
 }
