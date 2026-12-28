@@ -66,8 +66,8 @@ def fetch_package(package: dict, force: bool = False) -> Path:
         else:
             with tarfile.open(archive) as bundle:
                 bundle.extractall(unpacked, filter="data")
-        roots = [p for p in unpacked.iterdir() if p.is_dir()]
-        if len(roots) != 1 or not (roots[0] / package["probe"]).is_file():
+        roots = [p for p in unpacked.iterdir() if (p / package["probe"]).is_file()]
+        if len(roots) != 1:
             raise SystemExit(f"unexpected layout in {package['url']}")
         if target.exists():
             shutil.rmtree(target)

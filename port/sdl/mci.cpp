@@ -10,8 +10,9 @@
 //   CD's data track). The device opens when at least one exists, and the
 //   disc has as many tracks as the highest number found.
 // - A MIDI file plays a WAV rendering of it: the same name with .wav in the
-//   same folder, or in music/. Without one, the file goes to the system's
-//   own MCI sequencer on Windows, as before.
+//   same folder, or in music/. Without one, the browser build plays the MIDI
+//   file itself (port/web/midi_synth.cpp), and on Windows the file goes to
+//   the system's own MCI sequencer, as before.
 //
 // The commands and flags the game uses behave as MCI's do, notifications
 // included: a play with MCI_NOTIFY posts MM_MCINOTIFY to its window when it
@@ -20,6 +21,9 @@
 
 #include "../../include/surface.h"
 #include "sdl_internal.h"
+#ifdef AOE_WEB
+#include "../web/midi_synth.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -35,7 +39,8 @@ struct MciDevice {
     int cd;                 // cdaudio, else a sequencer
     MCIDEVICEID id;
     DWORD time_format;
-    char path[MAX_PATH];    // sequencer: the WAV file
+    char path[MAX_PATH];    // sequencer: the WAV file, or with synth the MIDI file
+    int synth;              // sequencer: played by midi_synth.cpp
     int track_count;        // cdaudio
     // Where playing starts next (after open, seek, pause or stop).
     int track;              // cdaudio track; 0 for a sequencer
@@ -194,6 +199,9 @@ static Uint64 player_frames = 0;       // output frames played since then
 static int player_flushed = 0;
 
 static void player_close_source(void) {
+#ifdef AOE_WEB
+    midi_stop();
+#endif
     wav_close(&player_wav);
     if (player_stream != 0) {
         SDL_FreeAudioStream(player_stream);
@@ -205,6 +213,16 @@ static void player_close_source(void) {
 // without a file are skipped.
 static int player_open_source(MciDevice* device, int track, Uint32 offset_ms) {
     player_close_source();
+#ifdef AOE_WEB
+    if (device->synth != 0) {
+        if (midi_start(device->path, offset_ms) == 0)
+            return 0;
+        player_track = track;
+        player_start_ms = offset_ms;
+        player_frames = 0;
+        return 1;
+    }
+#endif
     char path[MAX_PATH];
     for (;;) {
         if (device->cd != 0) {
@@ -248,6 +266,14 @@ static int player_fill(short* out, int frames) {
     int got = 0;
     Uint8 chunk[MCI_READ_BYTES];
     while (got < want) {
+#ifdef AOE_WEB
+        if (device->synth != 0) {
+            int count = midi_fill(out + got / 2, (want - got) / 4);
+            got += count * 4;
+            if (count > 0)
+                continue;
+        }
+#endif
         int n = player_stream != 0 ? SDL_AudioStreamGet(player_stream, (Uint8*) out + got, want - got) : 0;
         if (n > 0) {
             got += n;
@@ -361,13 +387,25 @@ static MCIERROR mci_open(DWORD flags, MCI_OPEN_PARMSA* open, int* handled) {
         device.track = 1;
         device.time_format = MCI_FORMAT_MSF;
     } else if (type == MCI_DEVTYPE_SEQUENCER && (flags & MCI_OPEN_ELEMENT) != 0) {
-        if (mix_audio_open() == 0 || midi_rendering(open->lpstrElementName, device.path, sizeof(device.path)) == 0)
+        if (mix_audio_open() == 0)
             return 0; // not ours: the system's sequencer, where there is one
-        *handled = 1;
-        WavFile probe;
-        if (wav_open(&probe, device.path, 0) == 0)
-            return MCIERR_INVALID_FILE;
-        wav_close(&probe);
+        if (midi_rendering(open->lpstrElementName, device.path, sizeof(device.path)) != 0) {
+            *handled = 1;
+            WavFile probe;
+            if (wav_open(&probe, device.path, 0) == 0)
+                return MCIERR_INVALID_FILE;
+            wav_close(&probe);
+        } else {
+#ifdef AOE_WEB
+            *handled = 1;
+            if (midi_can_play(open->lpstrElementName) == 0)
+                return MCIERR_INVALID_FILE;
+            SDL_strlcpy(device.path, open->lpstrElementName, sizeof(device.path));
+            device.synth = 1;
+#else
+            return 0;
+#endif
+        }
         device.time_format = MCI_FORMAT_MILLISECONDS;
     } else {
         return 0;

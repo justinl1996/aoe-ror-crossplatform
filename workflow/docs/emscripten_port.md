@@ -45,9 +45,9 @@ Facts that make the web port smaller than it could be (checked
   retail install from their disk. Only the Liberation fonts (SIL OFL) are
   packaged, as in the other builds.
 - **Scope** as for the Linux port: no multiplayer, no intro videos, no
-  WinHelp, English only. MIDI music needs the software synthesizer (see
-  "Related work"); until then the web build plays CD tracks ripped to WAV
-  or WAV renderings of the MIDI files, if the player has them.
+  WinHelp, English only. Music is CD tracks ripped to WAV or WAV renderings
+  of the MIDI files, if the player has them, else the MIDI files themselves
+  (see "MIDI music" under Progress).
 - **Keep the other builds working.** Every source change must still build
   and run with `make clang` (Windows) and `make linux`. Web-only code goes
   under `#ifdef __EMSCRIPTEN__`, in `port/web/` or the port layer.
@@ -377,10 +377,8 @@ the Linux port.
 
 ## Related work
 
-- **MIDI music.** The retail music is MIDI. A software synthesizer in the
-  port layer (e.g. TinySoundFont with a free General MIDI SoundFont), mixed
-  by the SDL mixer, would give all three builds music. It is independent
-  of this plan and can be done before or after it.
+- **MIDI music on Linux.** The web build plays the retail MIDI files itself
+  (`port/web/midi_synth.cpp`); the Linux build could use the same code.
 - **Higher resolutions** beyond 1280x1024 are a separate plan.
 
 ## Progress
@@ -509,6 +507,15 @@ the Linux port.
   runs, but backgrounds and the control bar cover only part of the screen. The
   build does not include the file: put it beside `index.html` when deploying,
   with an `inter_up.drs.gz` for nginx's `gzip_static` (192 MB, 73 MB gzipped).
+- **MIDI music** (2026-12-28). `port/web/midi_synth.cpp` renders the MIDI
+  files with TinySoundFont (MIT) and the TimGM6mb SoundFont (GPL-2), both
+  pinned in `config/web.json`; `mci.cpp` uses it when there is no WAV
+  rendering. The SoundFont adds 6 MB to `index.data`. Deploy
+  `soundfont-copyright.txt` with the page. `midi_synth.cpp` corrects how
+  TinySoundFont reads attenuation, fades, filter resonance and velocity: the
+  triangle of `open.mid` rang 9 to 15 dB too loud. Checked against FluidSynth
+  with the same SoundFont (all 25 songs: no clipping, similar balance), and in
+  headless Chromium by recording the page's audio output.
 - **Not yet:**
   - the folder picker and drop by hand;
   - sound heard (headless browsers have no audio output here);

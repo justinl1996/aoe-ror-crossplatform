@@ -3,8 +3,24 @@
   "notes": [
     "The browser build (tools/build_web.py, workflow/docs/emscripten_port.md): WebAssembly (wasm32) with the same SDL layer and port/linux sources as the Linux build.",
     "Emscripten is installed with emsdk (not vendored): git clone https://github.com/emscripten-core/emsdk build/third_party/emsdk, then ./emsdk install <version> && ./emsdk activate <version>. The tool uses EMSDK from the environment, else build/third_party/emsdk.",
-    "SDL2 and SDL2_ttf are Emscripten's built-in ports. Wine's headers come from config/linux.json's package, copied and given wasm32 branches by the tool."
+    "SDL2 and SDL2_ttf are Emscripten's built-in ports. The MIDI player is TinySoundFont (MIT) with the TimGM6mb SoundFont (GPL-2; its copyright file is served with the page as soundfont-copyright.txt). Wine's headers come from config/linux.json's package, copied and given wasm32 branches by the tool."
   ],
+  "packages": {
+    "tinysoundfont": {
+      "version": "a3621a19c6504885cd9583e6e26c35bc954fc8ec",
+      "url": "https://github.com/schellingb/TinySoundFont/archive/a3621a19c6504885cd9583e6e26c35bc954fc8ec.zip",
+      "sha256": "2b14e2c107d817e406973c317c3392f8e5038e0c0e5b5799d909fd86639be922",
+      "directory": "build/third_party/TinySoundFont-a3621a1",
+      "probe": "tsf.h"
+    },
+    "timgm6mb": {
+      "version": "1.3-5build1",
+      "url": "http://archive.ubuntu.com/ubuntu/pool/universe/t/timgm6mb-soundfont/timgm6mb-soundfont_1.3-5build1_all.deb",
+      "sha256": "e34727ced73876bd5945b8104fa3a542ec752747f2b5855945edefccba09c7b9",
+      "directory": "build/third_party/timgm6mb-1.3",
+      "probe": "share/sounds/sf2/TimGM6mb.sf2"
+    }
+  },
   "emscripten_version": "6.0.13",
   "emsdk_dir": "build/third_party/emsdk",
   "sources": [
@@ -13,7 +29,8 @@
     "port/web/release_notes.cpp",
     "port/net/dplay_relay.cpp",
     "port/net/relay_socket_web.cpp",
-    "port/web/main_loop.cpp"
+    "port/web/main_loop.cpp",
+    "port/web/midi_synth.cpp"
   ],
   "defines": [
     "NO_STRICT",

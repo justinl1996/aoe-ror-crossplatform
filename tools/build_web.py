@@ -129,6 +129,7 @@ def main() -> int:
     package, relative = linux_config["wine_include"]
     wine_source = packages[package] / relative
     sdl_packages = fetch_sdl2.fetch_all()
+    web_packages = fetch_sdl2.fetch_all(config=WEB_CONFIG)
 
     root = repo_path(args.output_dir).resolve()
     if not root.is_relative_to((REPO_ROOT / "build").resolve()):
@@ -156,7 +157,7 @@ def main() -> int:
     report["build_id"] = build_id(tree, [*COMMON_FLAGS, *optimize, *mem64, report["compiler"]])
     base = [*COMMON_FLAGS, *optimize, *mem64, *web_config["compile_flags"],
             "-I", tree / "port/web/include", "-I", tree / "port/linux/include", "-isystem", wine_include,
-            "-I", tree / "include", *["-D" + d for d in web_config["defines"]],
+            "-I", tree / "include", "-isystem", web_packages["tinysoundfont"], *["-D" + d for d in web_config["defines"]],
             f'-DAOE_BUILD_ID="{report["build_id"]}"',
             "-include", tree / "port/linux/include/aoe_linux.h", "-c"]
 
@@ -185,10 +186,15 @@ def main() -> int:
         for package, relative, folder in sdl_config["runtime_files"]:
             if folder == "fonts":
                 shutil.copy2(sdl_packages[package] / relative, fonts / Path(relative).name)
+        soundfont = output / "soundfont"
+        soundfont.mkdir()
+        shutil.copy2(web_packages["timgm6mb"] / "share/sounds/sf2/TimGM6mb.sf2", soundfont / "gm.sf2")
+        shutil.copy2(web_packages["timgm6mb"] / "share/doc/timgm6mb-soundfont/copyright",
+                     output / "soundfont-copyright.txt")
         page = output / "index.html"
         link_args = [empp, *optimize, *mem64, *web_config["link_flags"],
                      *(["-sASSERTIONS=2", "-sSAFE_HEAP=2", "-sSTACK_OVERFLOW_CHECK=2"] if args.debug else []),
-                     "--preload-file", f"{fonts}@/fonts",
+                     "--preload-file", f"{fonts}@/fonts", "--preload-file", f"{soundfont}@/soundfont",
                      *[row["object"] for row in rows], "-o", page]
         shell = REPO_ROOT / "port/web/shell.html"
         if shell.is_file():
