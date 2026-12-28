@@ -13,6 +13,13 @@
 
 // Newest first. Long lines wrap; keep to ASCII, and end without a line break.
 static char release_notes[] =
+    "28 December 2026\n"
+    "- Load the game from the Gold Edition disc: choose its ISO image or a folder with its files.\n"
+    "- Music plays from the disc's own files.\n"
+    "- Wide screen backgrounds are downloaded if your copy does not have them.\n"
+    "- Full screen: use the button on the main menu or press Alt+Enter.\n"
+    "- New defaults: 1920x1080, a population limit of 200 and the Very Fast game speed.\n"
+    "\n"
     "27 December 2026\n"
     "- Rally points work in multiplayer without putting the game out of sync.\n"
     "- The computer players' build lists show their names.\n"
