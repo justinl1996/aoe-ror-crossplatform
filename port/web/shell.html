@@ -22,7 +22,7 @@
   #box h1 { font-size: 1.25em; margin: 0 0 .5em; color: var(--accent); }
   #box p { margin: .5em 0; }
   #status { color: var(--muted); min-height: 1.4em; }
-  #pick { display: none; }
+  #pick, #pick-iso { display: none; }
   button, label.button { display: inline-block; margin-top: .5em; padding: .45em 1em; color: var(--bg);
            background: var(--accent); border: 0; cursor: pointer; font: inherit; }
   #drop.over { outline: 2px dashed var(--accent); outline-offset: 6px; }
@@ -37,10 +37,12 @@
     <div id="choose" class="hidden">
       <p>This page runs the game, but the game's files are yours: choose the folder of an
          installed copy (the one with <code>data2</code>, <code>sound</code> and
-         <code>language.dll</code>), or drop it here. They are copied into this browser's
-         storage, once.</p>
-      <div id="drop"><label class="button" for="pick">Choose the game folder</label></div>
+         <code>language.dll</code>) or the Gold Edition disc, as a folder or an <code>.iso</code>
+         image. You can also drop it here. The files are copied into this browser's storage, once.</p>
+      <div id="drop"><label class="button" for="pick">Choose a folder</label>
+        <label class="button" for="pick-iso">Choose an ISO</label></div>
       <input id="pick" type="file" webkitdirectory multiple>
+      <input id="pick-iso" type="file" accept=".iso">
     </div>
     <p id="status">Loading…</p>
   </div>
@@ -100,21 +102,127 @@
     }
   }
 
-  // A folder picked or dropped: paths relative to the chosen folder.
-  async function fromFileList(list) {
-    const files = [];
-    for (const file of list) {
-      const rel = (file.webkitRelativePath || file.name).split('/').slice(1).join('/');
-      if (rel && wanted(rel)) files.push([rel, file]);
+  // An ISO 9660 disc image: every file's upper-case path and its bytes, as a
+  // slice of the image, so that only the files used are read.
+  async function readIso(image) {
+    const sector = 2048;
+    const view = async (start, size) => new DataView(await image.slice(start, start + size).arrayBuffer());
+    const text = (data, start, size) =>
+      String.fromCharCode(...new Uint8Array(data.buffer, data.byteOffset + start, size));
+    const volume = await view(16 * sector, sector);
+    if (volume.byteLength < sector || volume.getUint8(0) !== 1 || text(volume, 1, 5) !== 'CD001')
+      throw new Error('it is not an ISO disc image.');
+    const files = new Map();
+    const seen = new Set();
+    async function folder(start, size, prefix) {
+      if (seen.has(start)) return;
+      seen.add(start);
+      const data = await view(start * sector, size);
+      for (let at = 0; at < data.byteLength;) {
+        const length = data.getUint8(at);
+        if (length === 0) {  // records do not cross sectors
+          at = (Math.floor(at / sector) + 1) * sector;
+          continue;
+        }
+        const name = text(data, at + 33, data.getUint8(at + 32));
+        const first = data.getUint32(at + 2, true);
+        const bytes = data.getUint32(at + 10, true);
+        const isFolder = data.getUint8(at + 25) & 2;
+        at += length;
+        if (name.length === 1 && name.charCodeAt(0) < 2) continue;  // this folder and its parent
+        const path = prefix + name.replace(/;.*$/, '').replace(/\.$/, '').toUpperCase();
+        if (isFolder) await folder(first, bytes, path + '/');
+        else files.set(path, image.slice(first * sector, first * sector + bytes));
+      }
     }
-    await copyFiles(files);
+    await folder(volume.getUint32(156 + 2, true), volume.getUint32(156 + 10, true), '');
+    return files;
+  }
+
+  // The string resources of a 32-bit Windows DLL, by ID.
+  function readStrings(buffer) {
+    const data = new DataView(buffer);
+    const pe = data.getUint32(0x3c, true);
+    const sections = pe + 24 + data.getUint16(pe + 20, true);
+    const offset = (rva) => {
+      for (let i = 0; i < data.getUint16(pe + 6, true); ++i) {
+        const at = sections + i * 40;
+        const start = data.getUint32(at + 12, true);
+        if (rva >= start && rva < start + data.getUint32(at + 16, true))
+          return rva - start + data.getUint32(at + 20, true);
+      }
+      throw new Error('its setup program could not be read.');
+    };
+    const root = offset(data.getUint32(pe + 24 + 96 + 2 * 8, true));
+    const entries = (at) => {
+      const count = data.getUint16(at + 12, true) + data.getUint16(at + 14, true);
+      return Array.from({ length: count }, (_, i) => [data.getUint32(at + 16 + i * 8, true),
+                                                      root + (data.getUint32(at + 20 + i * 8, true) & 0x7fffffff)]);
+    };
+    const strings = new Map();
+    const table = entries(root).find(([type]) => type === 6);  // RT_STRING
+    for (const [block, languages] of table ? entries(table[1]) : []) {
+      let at = offset(data.getUint32(entries(languages)[0][1], true));
+      for (let i = 0; i < 16; ++i) {
+        const length = data.getUint16(at, true);
+        let value = '';
+        for (let j = 0; j < length; ++j) value += String.fromCharCode(data.getUint16(at + 2 + j * 2, true));
+        if (length) strings.set((block - 1) * 16 + i, value);
+        at += 2 + length * 2;
+      }
+    }
+    return strings;
+  }
+
+  // The game's disc. It holds the installed files as they are, but with short
+  // names (LANGUA_1.DLL). The setup program lists each one, followed by the
+  // name to install it as, where %STRING105 is string 605 of SETUPENU.DLL.
+  async function fromDisc(disc) {
+    const setup = disc.get('AOESETUP.EXE');
+    const setupStrings = [...disc.keys()].find((path) => /^SETUP[A-Z]{3}\.DLL$/.test(path));
+    if (!setup || !setupStrings || !disc.has('GAME/DATA2/EMPIRES.DAT'))
+      throw new Error('it is not the Age of Empires Gold Edition disc.');
+    const strings = readStrings(await disc.get(setupStrings).arrayBuffer());
+    // Zero bytes become line ends here: the build's minifier would write a \0 in
+    // this script as a raw zero byte, which HTML does not allow.
+    const list = new TextDecoder('latin1').decode(
+      new Uint8Array(await setup.arrayBuffer()).map((byte) => byte || 10));
+    const files = new Map();
+    for (const [, from, to] of list.matchAll(/(game\\[^\n]+)\n([^\n]+)\n/gi)) {
+      const file = disc.get(from.replaceAll('\\', '/').toUpperCase());
+      const parts = to.replace(/^%APPPATH\\/i, '')
+        .replace(/%STRING(\d+)/gi, (all, id) => strings.get(500 + Number(id)) || all).split('\\');
+      const name = parts.pop();
+      // Folders in one letter case, so that each is made once.
+      const path = [...parts.map((part) => part.toLowerCase()), parts.length ? name : name.toLowerCase()].join('/');
+      if (file && !path.includes('%') && wanted(path)) files.set(path, file);
+    }
+    await copyFiles([...files]);
+  }
+
+  // A folder picked or dropped, as [path, file] pairs: an installed copy, or
+  // the disc's own files (mounted or extracted), at any depth.
+  async function fromFolder(files) {
+    const above = (pattern) => files.map(([path]) => path.match(pattern)).filter(Boolean)
+      .map((match) => match[1]).sort((a, b) => a.length - b.length)[0];
+    const inside = (root) => files.filter(([path]) => path.startsWith(root))
+      .map(([path, file]) => [path.slice(root.length), file]);
+    const discRoot = above(/^(.*\/|)aoesetup\.exe$/i);
+    if (discRoot !== undefined) {
+      await fromDisc(new Map(inside(discRoot).map(([path, file]) => [path.toUpperCase(), file])));
+      return;
+    }
+    const root = above(/^(.*\/|)data2\/empires\.dat$/i);
+    if (root === undefined) throw new Error('data2/empires.dat is missing.');
+    const game = inside(root);
+    if (game.some(([path]) => /^langua_1\.dll$/i.test(path)))
+      throw new Error("it is only part of the disc. Choose the whole disc, with aoesetup.exe.");
+    await copyFiles(game.filter(([path]) => wanted(path)));
   }
 
   async function fromDroppedEntry(entry, prefix, out) {
     if (entry.isFile) {
-      const file = await new Promise((ok, bad) => entry.file(ok, bad));
-      const rel = prefix + file.name;
-      if (wanted(rel)) out.push([rel, file]);
+      out.push([prefix + entry.name, await new Promise((ok, bad) => entry.file(ok, bad))]);
     } else if (entry.isDirectory) {
       const reader = entry.createReader();
       for (;;) {
@@ -138,6 +246,38 @@
     }
   }
 
+  // The wide-screen backgrounds and control bars are not on the disc: they come
+  // from inter_up.drs beside this page. The game also runs without them.
+  async function addWideScreenArt() {
+    const has = (dir) => {
+      try { return FS.readdir(dir).some((name) => name.toLowerCase() === 'inter_up.drs'); }
+      catch (e) { return false; }
+    };
+    if (has('/game/data2') || has('/game/data')) return;
+    try {
+      setStatus('Downloading the wide-screen art…');
+      const response = await fetch('inter_up.drs');
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const chunks = [];
+      let size = 0;
+      const reader = response.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        size += value.length;
+        setStatus(`Downloading the wide-screen art… ${Math.floor(size / 1e6)} MB`);
+      }
+      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+      // Some servers answer a missing file with a web page.
+      if (new TextDecoder('latin1').decode(bytes.subarray(0, 13)) !== 'Copyright (c)')
+        throw new Error('not a resource file');
+      writeFile('data2/inter_up.drs', bytes);
+    } catch (e) {
+      console.warn('No wide-screen art: ' + e.message);
+    }
+  }
+
   function askForFolder() {
     return new Promise((resolve) => {
       choose.classList.remove('hidden');
@@ -145,36 +285,46 @@
       const finish = async (work) => {
         choose.classList.add('hidden');
         setStatus("Copying the game's files…");
-        await work;
+        try {
+          await work;
+        } catch (e) {
+          setStatus('Could not use that: ' + e.message);
+          choose.classList.remove('hidden');
+          return;
+        }
         if (!haveGame()) {
-          setStatus('That folder does not look like the game: data2/empires.dat or language.dll is missing.');
+          setStatus('That does not look like the game: data2/empires.dat or language.dll is missing.');
           choose.classList.remove('hidden');
           return;
         }
         resolve();
       };
-      document.getElementById('pick').addEventListener('change', (e) => finish(fromFileList(e.target.files)));
+      document.getElementById('pick').addEventListener('change', (e) => {
+        const files = [...e.target.files].map((file) => [file.webkitRelativePath || file.name, file]);
+        e.target.value = '';  // so that the same folder can be chosen again
+        if (files.length) finish(fromFolder(files));
+      });
+      document.getElementById('pick-iso').addEventListener('change', (e) => {
+        const image = e.target.files[0];
+        e.target.value = '';  // so that the same file can be chosen again
+        if (image) finish(readIso(image).then(fromDisc));
+      });
       const drop = document.getElementById('drop');
       drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', (e) => {
         e.preventDefault();
         drop.classList.remove('over');
+        const image = [...e.dataTransfer.files].find((file) => /\.iso$/i.test(file.name));
+        if (image) {
+          finish(readIso(image).then(fromDisc));
+          return;
+        }
         const out = [];
         const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry()).filter(Boolean);
-        // A dropped folder: its contents, without the folder's own name.
         const work = (async () => {
-          for (const entry of entries) {
-            if (entry.isDirectory) {
-              const reader = entry.createReader();
-              for (;;) {
-                const batch = await new Promise((ok, bad) => reader.readEntries(ok, bad));
-                if (batch.length === 0) break;
-                for (const child of batch) await fromDroppedEntry(child, '', out);
-              }
-            }
-          }
-          await copyFiles(out);
+          for (const entry of entries) await fromDroppedEntry(entry, '', out);
+          await fromFolder(out);
         })();
         finish(work);
       });
@@ -190,6 +340,7 @@
       if (dev) await fromDevServer(dev);
       else await askForFolder();
     }
+    await addWideScreenArt();
     // The game checks that its program is in its folder.
     try { FS.stat('/game/empires.exe'); } catch (e) { FS.writeFile('/game/empires.exe', new Uint8Array(0)); }
     await sync(false);

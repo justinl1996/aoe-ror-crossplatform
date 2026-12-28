@@ -495,6 +495,20 @@ the Linux port.
   200 (all single-player games, and the multiplayer setting's start value) and
   the Very Fast game speed (2.0). A resolution or single-player speed saved in
   the browser's `settings.ini` still wins; the game saves them when it exits.
+- **Gold Edition disc** (2026-12-28). Besides an installed copy, the page takes
+  the disc as an `.iso` image or as a folder (mounted or extracted). The disc
+  holds the installed files unchanged but with 8.3 names; `shell.html` reads
+  the real names from the list in `aoesetup.exe`, where `%STRINGn` is string
+  n + 500 of `setupenu.dll`. Checked in headless Chromium against an installed
+  copy: 383 files imported either way, all but `scenario/scenario.inf`
+  byte-identical, and a random map starts. Other editions,
+  `.bin/.cue` images and separate discs are not supported.
+- **Wide-screen art** (2026-12-28). The disc has no `data2/inter_up.drs`. When
+  the game folder lacks it, the page downloads `inter_up.drs` from its own
+  folder on the server and keeps it with the other files. Without it the game
+  runs, but backgrounds and the control bar cover only part of the screen. The
+  build does not include the file: put it beside `index.html` when deploying,
+  with an `inter_up.drs.gz` for nginx's `gzip_static` (192 MB, 73 MB gzipped).
 - **Not yet:**
   - the folder picker and drop by hand;
   - sound heard (headless browsers have no audio output here);
