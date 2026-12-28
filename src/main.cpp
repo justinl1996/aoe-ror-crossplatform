@@ -69,8 +69,13 @@ extern "C" int __stdcall WinMain(HINSTANCE prog_inst, HINSTANCE prev_inst, char*
     info.use_ima = 0;
     info.use_midi = 0;
     info.use_wave_music = 0;
+#ifdef __EMSCRIPTEN__
+    info.main_wid = 1920;
+    info.main_hgt = 1080;
+#else
     info.main_wid = 1280;
     info.main_hgt = 720;
+#endif
     info.zone_guid = ZONE_GUID;
 
     strcpy(info.data_dir, "data2\\");

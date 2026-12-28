@@ -1057,7 +1057,11 @@ unsigned char RGE_Game_World::new_game(RGE_Player_Info& info, int myPlayerNum) {
     if (rge_base_game->singlePlayerGame()) {
         this->game_speed = rge_base_game->get_game_speed();
     } else {
+#ifdef __EMSCRIPTEN__
+        this->game_speed = 2.0f; // Very Fast
+#else
         this->game_speed = 1.0f;
+#endif
     }
     this->temp_pause = 0;
     this->world_time_delta_seconds = 0;

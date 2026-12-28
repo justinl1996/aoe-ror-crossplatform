@@ -193,7 +193,11 @@ TRIBE_Game::TRIBE_Game(RGE_Prog_Info* prog_info_in, int do_setup) :
     this->setStartingAge(TRIBE_Game::DefaultAge);
     this->setStartingUnits(0);
     this->setDeathMatch(0);
+#ifdef __EMSCRIPTEN__
+    this->setPopLimit(200);
+#else
     this->setPopLimit(50);
+#endif
     this->setQuickStartGame(0);
     this->setRandomStartValue(-1);
 
@@ -2223,7 +2227,11 @@ int TRIBE_Game::start_scenario(char* scenario_file) {
     this->setStartingAge(TRIBE_Game::DefaultAge);
     this->setStartingUnits(0);
     this->setDeathMatch(0);
+#ifdef __EMSCRIPTEN__
+    this->setPopLimit(200);
+#else
     this->setPopLimit(50);
+#endif
     this->setDifficulty(this->get_single_player_difficulty());
     this->setQuickStartGame(0);
 
@@ -3729,7 +3737,11 @@ unsigned char TRIBE_Game::popLimit() {
     if (this->multiplayerGame()) {
         return this->tribe_game_options.popLimitValue;
     }
+#ifdef __EMSCRIPTEN__
+    return 200;
+#else
     return 50;
+#endif
 }
 
 unsigned char TRIBE_Game::quickStartGame() {

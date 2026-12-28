@@ -339,6 +339,9 @@ class RGE_Base_Game {
     friend class TribeDiplomacyDialog;
     friend class TribeEndScreen;
     friend class TribeLoadSavedGameScreen;
+#ifdef __EMSCRIPTEN__
+    friend class WebReleaseNotesScreen;
+#endif
     friend class TribeMenuDialog;
     friend class TribeSPMenuScreen;
     friend class TribeSaveGameScreen;

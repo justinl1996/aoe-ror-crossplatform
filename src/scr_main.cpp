@@ -11,7 +11,23 @@
 #include "../include/scr_mp.h"
 #include "../include/scr_sedm.h"
 #include "../include/resource_ids.h"
+#ifdef __EMSCRIPTEN__
+#include "../include/surface.h"
+#include "../port/web/release_notes.h"
+#endif
 #include <string.h>
+
+// The lines at the bottom of the main menu.
+#ifdef __EMSCRIPTEN__
+// The page scales the frame, which blurs the original's small font.
+#define COPYRIGHT_FONT         RGE_FONT_STANDARD
+#define COPYRIGHT_ROW          21
+#define COPYRIGHT_PREFIX_WIDTH 100
+#else
+#define COPYRIGHT_FONT         RGE_FONT_ARIAL_10_NORMAL_ALT
+#define COPYRIGHT_ROW          18
+#define COPYRIGHT_PREFIX_WIDTH 50
+#endif
 
 TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
     RECT rect;
@@ -49,23 +65,46 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
 
     this->button[0]->set_text(0, STRING_ID_MENU_SINGLE_PLAYER);
     this->button[1]->set_text(0, STRING_ID_MENU_MULTIPLAYER);
+#ifdef __EMSCRIPTEN__
+    // Browsers cannot show the original's Windows help file.
+    this->button[2]->set_text(0, (char*) "Release Notes");
+#else
     this->button[2]->set_text(0, STRING_ID_MENU_HELP);
+#endif
     this->button[3]->set_text(0, STRING_ID_MENU_SCENARIO_BUILDER);
     this->button[4]->set_text(0, STRING_ID_MENU_EXIT);
 
     this->set_ideal_size(this->pnl_wid, this->pnl_hgt);
 
-    long panel_height = this->pnl_hgt - 60;
+#ifdef __EMSCRIPTEN__
+    // One more line, below the original three.
+    long panel_height = this->pnl_hgt - 5 - 4 * COPYRIGHT_ROW;
     this->create_text(
-        this, &this->ms_title_text, STRING_ID_PRODUCT_TITLE, 5, panel_height, this->pnl_wid - 10, 18,
-        RGE_FONT_ARIAL_10_NORMAL_ALT, 1, 0, 0
+        this, &this->title2, "Web edition by Justin Luong (greekman)", 5, panel_height + 3 * COPYRIGHT_ROW, this->pnl_wid - 10,
+        COPYRIGHT_ROW, COPYRIGHT_FONT, 1, 0, 0
+    );
+    if (surface_can_fullscreen()) {
+        if (this->create_button(
+                this, &this->button[5], (char*) (surface_is_fullscreen() ? "Exit Full Screen" : "Full Screen"), 0,
+                this->pnl_wid - 230, this->pnl_hgt - 45, 220, 35, RGE_FONT_COPPERPLATE_12_BOLD, 0, 0
+            )
+            == 0)
+            return;
+    }
+#else
+    long panel_height = this->pnl_hgt - 60;
+#endif
+    this->create_text(
+        this, &this->ms_title_text, STRING_ID_PRODUCT_TITLE, 5, panel_height, this->pnl_wid - 10, COPYRIGHT_ROW,
+        COPYRIGHT_FONT, 1, 0, 0
     );
 
     this->get_string(STRING_ID_COPYRIGHT_SEPARATOR, temp_str, 512);
     if (temp_str[0] == 0) {
         TTextPanel** copy1 = &this->ms_copy_text1;
         this->create_text(
-            this, copy1, STRING_ID_COPYRIGHT_PREFIX, 5, panel_height + 18, 50, 18, RGE_FONT_ARIAL_10_NORMAL_ALT, 0, 0, 0
+            this, copy1, STRING_ID_COPYRIGHT_PREFIX, 5, panel_height + COPYRIGHT_ROW, COPYRIGHT_PREFIX_WIDTH, COPYRIGHT_ROW,
+            COPYRIGHT_FONT, 0, 0, 0
         );
 
         if ((*copy1)->get_text_rect(&rect) != 0) {
@@ -78,8 +117,8 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
                 TTextPanel** copy2 = &this->ms_copy_text2;
                 this->create_text(
                     this, copy2, STRING_ID_COPYRIGHT_SUFFIX,
-                    this->circle_p_pic->xPosition() - this->pnl_x + this->circle_p_pic->width(), rect.top, 500, 18,
-                    RGE_FONT_ARIAL_10_NORMAL_ALT, 0, 0, 0
+                    this->circle_p_pic->xPosition() - this->pnl_x + this->circle_p_pic->width(), rect.top, 500, COPYRIGHT_ROW,
+                    COPYRIGHT_FONT, 0, 0, 0
                 );
 
                 if ((*copy2)->get_text_rect(&rect) != 0) {
@@ -106,14 +145,14 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
         strcat(temp_str, this->get_string(STRING_ID_COPYRIGHT_SUFFIX));
 
         this->create_text(
-            this, &this->ms_copy_text1, temp_str, 5, panel_height + 18, this->pnl_wid - 10, 18, RGE_FONT_ARIAL_10_NORMAL_ALT, 1,
-            0, 0
+            this, &this->ms_copy_text1, temp_str, 5, panel_height + COPYRIGHT_ROW, this->pnl_wid - 10, COPYRIGHT_ROW,
+            COPYRIGHT_FONT, 1, 0, 0
         );
     }
 
     this->create_text(
-        this, &this->warning_text, STRING_ID_COPYRIGHT_WARNING, 5, panel_height + 36, this->pnl_wid - 10, 18,
-        RGE_FONT_ARIAL_10_NORMAL_ALT, 1, 0, 0
+        this, &this->warning_text, STRING_ID_COPYRIGHT_WARNING, 5, panel_height + 2 * COPYRIGHT_ROW, this->pnl_wid - 10,
+        COPYRIGHT_ROW, COPYRIGHT_FONT, 1, 0, 0
     );
 
     this->set_ideal_size(640, 480);
@@ -123,7 +162,12 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
     for (i = 5; i != 0; --i) {
         *tab_dst++ = *tab_src++;
     }
-    this->set_tab_order(tabList, 5);
+#ifdef __EMSCRIPTEN__
+    if (this->button[5] != 0)
+        this->set_tab_order((TPanel**) this->button, 6);
+    else
+#endif
+        this->set_tab_order(tabList, 5);
     this->set_curr_child(this->button[0]);
 }
 
@@ -147,6 +191,14 @@ TRIBE_Screen_Main_Menu::~TRIBE_Screen_Main_Menu() {
 }
 
 long TRIBE_Screen_Main_Menu::handle_idle() {
+#ifdef __EMSCRIPTEN__
+    // The browser can also change it, for example with the Escape key.
+    if (this->button[5] != 0) {
+        char* label = (char*) (surface_is_fullscreen() ? "Exit Full Screen" : "Full Screen");
+        if (this->button[5]->text1[0] == 0 || strcmp(this->button[5]->text1[0], label) != 0)
+            this->button[5]->set_text(0, label, (char*) 0);
+    }
+#endif
     if (!rge_base_game->input_enabled)
         rge_base_game->enable_input();
     return TPanel::handle_idle();
@@ -214,7 +266,14 @@ long TRIBE_Screen_Main_Menu::action(TPanel* fromPanel, long actionIn, uintptr_t 
             }
 
             if (fromPanel == this->button[2]) {
+#ifdef __EMSCRIPTEN__
+                rge_base_game->disable_input();
+                new WebReleaseNotesScreen;
+                panel_system.setCurrentPanel("Release Notes Screen", 0);
+                panel_system.destroyPanel("Main Menu");
+#else
                 this->popupOKDialog(STRING_ID_HELP_NOTICE, "Confirm Dialog", TEASY_POPUP_WIDTH, 100);
+#endif
                 result = 1;
                 goto done;
             }
@@ -236,6 +295,14 @@ long TRIBE_Screen_Main_Menu::action(TPanel* fromPanel, long actionIn, uintptr_t 
                 result = 1;
                 goto done;
             }
+
+#ifdef __EMSCRIPTEN__
+            if (this->button[5] != 0 && fromPanel == this->button[5]) {
+                surface_toggle_fullscreen();
+                result = 1;
+                goto done;
+            }
+#endif
 
             if (fromPanel == this->button[4]) {
                 rge_base_game->close();

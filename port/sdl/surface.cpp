@@ -381,8 +381,12 @@ static void layout_apply(void) {
 }
 
 void layout_toggle(void) {
+#ifdef __EMSCRIPTEN__
+    surface_toggle_fullscreen();
+#else
     layout_windowed = !layout_windowed;
     layout_apply();
+#endif
 }
 
 int map_active(void) {

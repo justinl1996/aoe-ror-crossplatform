@@ -11,6 +11,10 @@
   #canvas { display: block; position: absolute; inset: 0; margin: auto; background: #000;
             max-width: 100%; max-height: 100%; width: auto; height: auto;
             image-rendering: pixelated; outline: none; }
+  /* Too small for the default 1920x1080: smooth, since dropping pixels makes text hard to read. */
+  @media (max-width: 1919px), (max-height: 1079px) { #canvas { image-rendering: auto; } }
+  /* Full screen: as large as fits. Every screen size the web build offers is 16:9. */
+  :fullscreen #canvas { width: min(100vw, 177.778vh) !important; height: min(100vh, 56.25vw) !important; }
   /* The game's own cursor (port/web/cursor.cpp), over the inline one SDL sets. */
   #canvas.game-cursor { cursor: var(--game-cursor) !important; }
   #panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -26,7 +30,7 @@
 </style>
 </head>
 <body>
-<canvas id="canvas" tabindex="-1" width="1280" height="720"></canvas>
+<canvas id="canvas" tabindex="-1" width="1920" height="1080"></canvas>
 <div id="panel">
   <div id="box">
     <h1>Age of Empires: The Rise of Rome</h1>

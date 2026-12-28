@@ -205,7 +205,11 @@ RGE_Base_Game::RGE_Base_Game(RGE_Prog_Info* prog_info_in, int do_setup) :
     this->auto_paused = 0;
     this->rollover = 1;
     this->map_save_area = 0;
+#ifdef __EMSCRIPTEN__
+    this->game_speed = 2.0f; // Very Fast
+#else
     this->game_speed = 1.0f;
+#endif
     this->single_player_difficulty = 2;
 
     if (!this->setup_registry()) {

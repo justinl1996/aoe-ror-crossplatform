@@ -56,6 +56,10 @@ void surface_show_game_cursor(const unsigned char* bits, long pitch, long width,
 void surface_hide_game_cursor(void);
 // Browser build: keep the game active while its tab is hidden.
 void surface_set_background_running(int running);
+// Browser build: the page's full screen (port/web/fullscreen.cpp).
+int surface_can_fullscreen(void);
+int surface_is_fullscreen(void);
+void surface_toggle_fullscreen(void);
 #endif
 HWND surface_set_capture(HWND wnd);
 BOOL surface_release_capture(void);

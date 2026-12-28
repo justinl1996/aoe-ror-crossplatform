@@ -482,10 +482,22 @@ the Linux port.
   the waiting and setup screens, is read from the clock in the message loop,
   because browsers slow the page's own timers in a hidden tab. A browser may
   still freeze or discard a whole page to save power; nothing here prevents it.
+- **Release Notes in the main menu** (2026-12-27,
+  `port/web/release_notes.cpp`), in place of Help, whose Windows help file
+  browsers cannot show. The text is at the top of that file: add new entries
+  there, newest first.
+- **Full screen** (2026-12-27, `port/web/fullscreen.cpp`): a button at the
+  bottom right of the main menu, and Alt+Enter anywhere. The page goes full
+  screen and `shell.html` scales the canvas, assuming a 16:9 frame. Chrome
+  and Edge pass Escape to the game (hold it to leave); elsewhere Escape
+  leaves full screen. Checked in headless Chrome only.
+- **Defaults** (2026-12-28), web build only: 1920x1080, a population limit of
+  200 (all single-player games, and the multiplayer setting's start value) and
+  the Very Fast game speed (2.0). A resolution or single-player speed saved in
+  the browser's `settings.ini` still wins; the game saves them when it exits.
 - **Not yet:**
   - the folder picker and drop by hand;
   - sound heard (headless browsers have no audio output here);
-  - fullscreen;
   - the browser's own keys (F5, F11);
   - clipboard paste;
   - Tasks 7 and 8 (an automated test tool, release flags, docs).

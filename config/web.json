@@ -9,6 +9,8 @@
   "emsdk_dir": "build/third_party/emsdk",
   "sources": [
     "port/web/cursor.cpp",
+    "port/web/fullscreen.cpp",
+    "port/web/release_notes.cpp",
     "port/net/dplay_relay.cpp",
     "port/net/relay_socket_web.cpp",
     "port/web/main_loop.cpp"
