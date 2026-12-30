@@ -33,7 +33,7 @@ import build_clang
 import build_linux
 import fetch_sdl2
 from build_executable import source_plan
-from common import REPO_ROOT, load_build_modules, repo_path
+from common import REPO_ROOT, commit_version, load_build_modules, repo_path
 
 WEB_CONFIG = REPO_ROOT / "config/web.json"
 TREE_ROOTS = build_linux.TREE_ROOTS + ("port/net", "port/web")
@@ -158,6 +158,7 @@ def main() -> int:
     base = [*COMMON_FLAGS, *optimize, *mem64, *web_config["compile_flags"],
             "-I", tree / "port/web/include", "-I", tree / "port/linux/include", "-isystem", wine_include,
             "-I", tree / "include", "-isystem", web_packages["tinysoundfont"], *["-D" + d for d in web_config["defines"]],
+            f'-DAOE_COMMIT="{commit_version()}"',
             f'-DAOE_BUILD_ID="{report["build_id"]}"',
             "-include", tree / "port/linux/include/aoe_linux.h", "-c"]
 

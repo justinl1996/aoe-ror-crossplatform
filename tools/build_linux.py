@@ -35,7 +35,7 @@ from pathlib import Path
 import build_clang
 import fetch_sdl2
 from build_executable import source_plan
-from common import REPO_ROOT, load_build_modules, repo_path
+from common import REPO_ROOT, commit_version, load_build_modules, repo_path
 
 LINUX_CONFIG = REPO_ROOT / "config/linux.json"
 TREE_ROOTS = build_clang.TREE_ROOTS + ("port/linux",)
@@ -127,7 +127,7 @@ def main() -> int:
             *["-D" + d for d in linux_config["defines"]]]
     for package, relative in sdl_config["include_dirs"]:
         base += ["-isystem", sdl_packages[package] / relative]
-    base += ["-include", tree / "port/linux/include/aoe_linux.h", "-c"]
+    base += [f'-DAOE_COMMIT="{commit_version()}"', "-include", tree / "port/linux/include/aoe_linux.h", "-c"]
 
     def compile_one(source: str) -> dict:
         path = tree / source

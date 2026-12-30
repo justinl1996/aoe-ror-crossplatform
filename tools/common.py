@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +34,20 @@ COMPILER_GENERATED_FUNCTIONS_PATH = CONFIG_DIR / "compiler_generated_functions.t
 def repo_path(value: str | Path) -> Path:
     path = Path(value)
     return path if path.is_absolute() else (REPO_ROOT / path)
+
+
+def commit_version() -> str:
+    """The commit a port build shows in its main menu (AOE_COMMIT).
+
+    A "+" follows it when tracked files have changes that are not committed.
+    """
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        return git("rev-parse", "--short=9", "HEAD") + ("+" if git("status", "--porcelain", "--untracked-files=no") else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
 
 
 def load_json(path: Path) -> dict:

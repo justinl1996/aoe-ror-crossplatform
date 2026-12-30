@@ -37,7 +37,7 @@ from pathlib import Path
 
 import fetch_sdl2
 from build_executable import source_plan
-from common import REPO_ROOT, load_build_modules, repo_path
+from common import REPO_ROOT, commit_version, load_build_modules, repo_path
 
 PATCH_DIR = REPO_ROOT / "port/clang"
 TREE_ROOTS = ("src", "include", "port/asm", "port/sdl", "third_party")
@@ -187,6 +187,7 @@ def main() -> int:
             "/I" + str(tree / "include")]
     plan += sdl_config["sources"]
     base += ["/D" + d for d in sdl_config["defines"]]
+    base.append(f'/DAOE_COMMIT="{commit_version()}"')
     for package, relative in sdl_config["include_dirs"]:
         base += ["-imsvc", str(packages[package] / relative)]
     dropped = {name.lower() for name in sdl_config["drop_libraries"]}

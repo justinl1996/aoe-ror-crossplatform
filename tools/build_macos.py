@@ -28,7 +28,7 @@ import build_clang
 import build_linux
 import fetch_sdl2
 from build_executable import source_plan
-from common import REPO_ROOT, load_build_modules, repo_path
+from common import REPO_ROOT, commit_version, load_build_modules, repo_path
 
 TREE_ROOTS = build_linux.TREE_ROOTS
 
@@ -114,7 +114,7 @@ def main() -> int:
         base += ["-isystem", sdl_packages[package] / relative]
     if (brew / "include/SDL2").is_dir():
         base += ["-isystem", brew / "include/SDL2"]
-    base += ["-include", tree / "port/linux/include/aoe_linux.h", "-c"]
+    base += [f'-DAOE_COMMIT="{commit_version()}"', "-include", tree / "port/linux/include/aoe_linux.h", "-c"]
 
     def compile_one(source: str) -> dict:
         path = tree / source

@@ -24,7 +24,7 @@ from pathlib import Path
 import build_clang
 import fetch_sdl2
 from build_executable import source_plan
-from common import REPO_ROOT, load_build_modules, repo_path
+from common import REPO_ROOT, commit_version, load_build_modules, repo_path
 
 TREE_ROOTS = build_clang.TREE_ROOTS + ("port/win64",)
 
@@ -118,7 +118,7 @@ def main() -> int:
     ]
     for package, relative in sdl_config["include_dirs"]:
         base += ["-isystem", sdl_packages[package] / relative]
-    base += ["-c"]
+    base += [f'-DAOE_COMMIT="{commit_version()}"', "-c"]
 
     def compile_one(source: str) -> dict:
         path = tree / source

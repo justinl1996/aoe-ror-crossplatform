@@ -155,6 +155,15 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
         COPYRIGHT_ROW, COPYRIGHT_FONT, 1, 0, 0
     );
 
+#ifdef AOE_COMMIT
+    // Port builds only: the commit this was built from (tools/common.py).
+    if (this->create_text(
+            this, &this->title1, (char*) AOE_COMMIT, this->pnl_wid - 210, 5, 200, COPYRIGHT_ROW, COPYRIGHT_FONT, 0, 0, 0
+        )
+        != 0)
+        this->title1->set_alignment(TTextPanel::AlignTop, TTextPanel::AlignRight);
+#endif
+
     this->set_ideal_size(640, 480);
 
     TPanel** tab_dst = tabList;
