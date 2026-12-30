@@ -43,7 +43,8 @@ You need:
 - **The game**: Age of Empires with the Rise of Rome expansion, installed. The browser build
   also accepts the Gold Edition disc as a folder or an `.iso` image.
 - **Widescreen art**: `inter_up.drs` from the UPatch HD mod
-  ([how to get it](#widescreen-art)). The browser build does not start without it.
+  ([how to get it](#widescreen-art)). Optional: without it, the game uses its original
+  graphics at 1024x768 or 800x600.
 - **Python 3.12 or later**, `git`, `make` and `patch`
 
 Run everything from the repository root. The Linux, Windows and browser builds are made on
@@ -62,6 +63,9 @@ new folder, `build/<target>/<time>/`. `make help` lists all targets.
 The menu backgrounds and control bars for the widescreen sizes come from
 [UPatch HD](https://upatch-hd.weebly.com/download.html), a separate mod. This repository does not
 include them, and the build scripts do not download them.
+
+Without them, the desktop builds use the original graphics, at 1024x768 or 800x600. In the
+browser, players choose HD or original graphics, and HD needs the file on the server.
 
 1. Install UPatch HD over your copy of The Rise of Rome. Its installer needs the game to be
    installed already.

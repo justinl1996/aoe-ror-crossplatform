@@ -508,6 +508,10 @@ the Linux port.
   only) and the page puts it in `/hd`, outside the saved `/game`: at 192 MB it
   is over Chrome's 133 MB limit for one IndexedDB value, and with it in `/game`
   no sync succeeded. Without the file the page stops with an error.
+  Since 2026-12-30 the player can choose the original graphics instead, with
+  the game's files or by `?art=original`: the page then leaves the file out,
+  and the game offers 800x600 and 1024x768 (`include/hd_resolutions.h`), the
+  sizes the retail art covers.
   `build_web.py --hd-art` places it beside `index.html`; when deploying, add an
   `inter_up.drs.gz` for nginx's `gzip_static` (73 MB).
 - **MIDI music** (2026-12-28). `port/web/midi_synth.cpp` renders the MIDI

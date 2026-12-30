@@ -68,9 +68,21 @@ That storage belongs to the exact address. Another port, or `127.0.0.1` instead
 of `localhost`, starts empty. To choose the game files again, clear the site's
 data in the browser; this also deletes the saved games.
 
+### Graphics
+
+With the game's files, the player also chooses the graphics:
+
+- **HD** (the default): wide-screen sizes, 1280x720 to 1920x1080, with the art
+  below.
+- **Original**: only the pictures in the player's own copy, at 1024x768 or
+  800x600. Nothing more is downloaded.
+
+The browser keeps the choice. To change it later, open the page with `?art=hd`
+or `?art=original`; that applies to the one visit.
+
 ### Wide-screen art
 
-The server provides the wide-screen backgrounds and control bars, whatever copy
+For HD, the server provides the wide-screen backgrounds and control bars, whatever copy
 of the game the player chooses. They are in UPatch HD's `inter_up.drs` (190 MB).
 Put the file, or a link to it, where the build looks for it:
 
@@ -79,7 +91,8 @@ ln -s /path/to/inter_up.drs build/third_party/inter_up.drs
 ```
 
 Each build then places it beside `index.html`; `--hd-art` names another path.
-Without it the build prints a warning, and the page stops with an error. When
+Without it the build prints a warning, and the page stops with an error when HD
+is chosen. When
 you publish a build, upload `inter_up.drs` with it. Browsers download it once
 and keep it.
 

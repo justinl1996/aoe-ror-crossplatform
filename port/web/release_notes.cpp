@@ -13,6 +13,10 @@
 
 // Newest first. Long lines wrap; keep to ASCII, and end without a line break.
 static char release_notes[] =
+    "30 December 2026\n"
+    "- Choose HD or original graphics when you choose the game's files. Original uses the pictures of "
+    "your own copy, at 1024x768 or 800x600.\n"
+    "\n"
     "28 December 2026\n"
     "- Load the game from the Gold Edition disc: choose its ISO image or a folder with its files.\n"
     "- Music plays from the disc's own files.\n"

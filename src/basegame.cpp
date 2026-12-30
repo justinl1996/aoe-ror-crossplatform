@@ -299,6 +299,13 @@ int RGE_Base_Game::setup() {
         if (!this->setup_cmd_options()) {
             this->error_code = RGE_ERROR_SETUP_COMMAND_OPTIONS;
         } else {
+            if (aoe_original_art != 0) {
+                // The command line can name a wide size, which the art does not cover.
+                const AOE_ResolutionPreset& preset =
+                    aoe_resolution_or_default(this->prog_info->main_wid, this->prog_info->main_hgt);
+                this->prog_info->main_wid = preset.width;
+                this->prog_info->main_hgt = preset.height;
+            }
             StringTable = surface_string_table_open(this->string_dll_name);
             if (StringTable == 0) {
                 this->error_code = RGE_ERROR_SETUP;
@@ -1563,10 +1570,10 @@ int RGE_Base_Game::setup_graphics_system() {
 
     if (!this->draw_system->IsModeAvail(this->prog_info->main_wid, this->prog_info->main_hgt, 8)) {
         int found = 0;
-        for (int i = 0; i < AOE_HD_RESOLUTION_COUNT; ++i) {
-            if (this->draw_system->IsModeAvail(AOE_HD_RESOLUTIONS[i].width, AOE_HD_RESOLUTIONS[i].height, 8)) {
-                this->prog_info->main_wid = AOE_HD_RESOLUTIONS[i].width;
-                this->prog_info->main_hgt = AOE_HD_RESOLUTIONS[i].height;
+        for (int i = 0; i < aoe_resolution_count(); ++i) {
+            if (this->draw_system->IsModeAvail(aoe_resolutions()[i].width, aoe_resolutions()[i].height, 8)) {
+                this->prog_info->main_wid = aoe_resolutions()[i].width;
+                this->prog_info->main_hgt = aoe_resolutions()[i].height;
                 found = 1;
                 break;
             }

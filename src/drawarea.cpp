@@ -1,3 +1,4 @@
+#include "../include/hd_resolutions.h"
 #include "../include/drawarea.h"
 #include <io.h>
 #include "../include/asm_draw.h"
@@ -160,6 +161,8 @@ done:
 }
 
 int TDrawSystem::IsModeAvail(long wid_in, long hgt_in, int color_bits) {
+    if (aoe_original_art != 0)
+        return color_bits == 8 && aoe_find_resolution(wid_in, hgt_in) != 0;
     if (color_bits == 8) {
         if (wid_in == 1280 && (hgt_in == 0 || hgt_in == 720))
             return this->ModeAvail1280_720;

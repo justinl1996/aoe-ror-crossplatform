@@ -916,9 +916,10 @@ long TRIBE_Screen_Game::handle_size(long win_wid, long win_hgt) {
     this->message_panel6->set_positioning(TPanel::PositionLeftBottom, 4, 0, 4, 0, 0, 0, GAME_OVERLAY_ROW, GAME_OVERLAY_ROW, 0, 0, 0, this->message_panel5);
 
     int chat_y = 34;
+    long chat_width = GAME_CHAT_WIDTH < screen_w - 8 ? GAME_CHAT_WIDTH : screen_w - 8;
     TMessagePanel** chat_panel = this->chat_panel;
     for (int chat_index = 0; chat_index < 8; ++chat_index) {
-        (*chat_panel)->set_fixed_position(4, chat_y, GAME_CHAT_WIDTH, GAME_OVERLAY_ROW);
+        (*chat_panel)->set_fixed_position(4, chat_y, chat_width, GAME_OVERLAY_ROW);
         ++chat_panel;
         chat_y += GAME_OVERLAY_ROW;
     }
@@ -2385,6 +2386,8 @@ void TRIBE_Screen_Game::player_changed(int old_player_id, int new_player_id) {
 
             const AOE_ResolutionPreset& preset = aoe_resolution_or_default(this->pnl_wid, this->pnl_hgt);
             int game_pic_id = (int) (preset.hud_slp_base + culture);
+            if (aoe_original_art != 0 && culture == RGE_CULTURE_ROMAN)
+                game_pic_id = preset.width >= 1024 ? 0xCF14 : 0xCF13;
             sprintf(str, s_game_c_format, culture);
             this->game_screen_pic = new TShape(str, game_pic_id);
             if (this->game_screen_pic != 0 && this->game_screen_pic->is_loaded() == 0) {

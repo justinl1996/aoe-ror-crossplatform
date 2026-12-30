@@ -1,3 +1,4 @@
+#include "../include/hd_resolutions.h"
 #include "../include/com_hand.h"
 #include "../include/surface.h"
 #include <sys/types.h>
@@ -316,6 +317,8 @@ void TRIBE_Game::close_game_screens(int close_main_game_screen) {
 #include <string.h>
 #include <windows.h>
 
+int aoe_original_art = 0; // include/hd_resolutions.h
+
 int TRIBE_Game::setup() {
     char cmd_line[256];
     char str[1024];
@@ -346,15 +349,26 @@ int TRIBE_Game::setup() {
 
 #ifdef __EMSCRIPTEN__
     // From the page's server (port/web/shell.html), outside the saved /game.
-    RESFILE_open_new_resource_file("inter_up.drs", "tribe", "/hd/", 0);
+    // The page leaves it out when the player chooses the original graphics.
+    if (_stat("/hd/inter_up.drs", &file_data) == 0) {
+        RESFILE_open_new_resource_file("inter_up.drs", "tribe", "/hd/", 0);
+    } else {
+        aoe_original_art = 1;
+    }
 #else
     sprintf(str, "%sinter_up.drs", this->prog_info->resource_dir);
     if (_stat(str, &file_data) == 0) {
         RESFILE_open_new_resource_file("inter_up.drs", "tribe", this->prog_info->resource_dir, 0);
     } else if (_stat("data\\inter_up.drs", &file_data) == 0) {
         RESFILE_open_new_resource_file("inter_up.drs", "tribe", "data\\", 0);
+    } else {
+        aoe_original_art = 1;
     }
 #endif
+    if (aoe_original_art != 0) {
+        this->prog_info->main_wid = 1024;
+        this->prog_info->main_hgt = 768;
+    }
 
     if (this->RGE_Base_Game::setup() == 0) {
         return 0;

@@ -160,28 +160,28 @@ TribeConfigDialog::TribeConfigDialog(Mode m, TScreenPanel* parentPanel) : TDialo
 
     if (!this->create_text(this, this->sizeTitle, STRING_ID_SCREEN_SIZE_TITLE, 20, 190, 200, 30, RGE_FONT_STANDARD, 0, 1, 0))
         return;
-    for (i = 0; i < AOE_HD_RESOLUTION_COUNT; ++i) {
+    for (i = 0; i < aoe_resolution_count(); ++i) {
         y = i * 35 + 225;
         if (!this->create_text(
-                this, &this->sizeTitle[i + 1], (char*) AOE_HD_RESOLUTIONS[i].label, 55, y, 115, 30, RGE_FONT_STANDARD, 0, 1, 0
+                this, &this->sizeTitle[i + 1], (char*) aoe_resolutions()[i].label, 55, y, 115, 30, RGE_FONT_STANDARD, 0, 1, 0
             ))
             return;
         if (!this->create_radio_button(this, &this->sizeButton[i], 20, y, 30, 30, 0, 0))
             return;
     }
-    for (i = 0; i < AOE_HD_RESOLUTION_COUNT; ++i)
-        this->sizeButton[i]->set_radio_info(this->sizeButton, AOE_HD_RESOLUTION_COUNT);
+    for (i = 0; i < aoe_resolution_count(); ++i)
+        this->sizeButton[i]->set_radio_info(this->sizeButton, aoe_resolution_count());
 
     int screen_width = this->render_area->DrawSystem->ScreenWidth;
-    for (i = 0; i < AOE_HD_RESOLUTION_COUNT; ++i) {
-        if (screen_width == AOE_HD_RESOLUTIONS[i].width) {
+    for (i = 0; i < aoe_resolution_count(); ++i) {
+        if (screen_width == aoe_resolutions()[i].width) {
             this->sizeButton[i]->set_radio_button();
             break;
         }
     }
 
-    for (i = 0; i < AOE_HD_RESOLUTION_COUNT; ++i) {
-        if (!this->render_area->DrawSystem->IsModeAvail(AOE_HD_RESOLUTIONS[i].width, AOE_HD_RESOLUTIONS[i].height, 8))
+    for (i = 0; i < aoe_resolution_count(); ++i) {
+        if (!this->render_area->DrawSystem->IsModeAvail(aoe_resolutions()[i].width, aoe_resolutions()[i].height, 8))
             this->sizeButton[i]->set_disabled(1);
     }
 
@@ -485,12 +485,12 @@ long TribeConfigDialog::action(TPanel* fromPanel, long actionIn, uintptr_t a1, u
                     }
                 }
 
-                long width = AOE_HD_RESOLUTIONS[0].width;
-                long height = AOE_HD_RESOLUTIONS[0].height;
-                for (int idx = 0; idx < AOE_HD_RESOLUTION_COUNT; ++idx) {
+                long width = aoe_resolutions()[0].width;
+                long height = aoe_resolutions()[0].height;
+                for (int idx = 0; idx < aoe_resolution_count(); ++idx) {
                     if (this->sizeButton[idx]->get_state() != 0) {
-                        width = AOE_HD_RESOLUTIONS[idx].width;
-                        height = AOE_HD_RESOLUTIONS[idx].height;
+                        width = aoe_resolutions()[idx].width;
+                        height = aoe_resolutions()[idx].height;
                         break;
                     }
                 }

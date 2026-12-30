@@ -13,8 +13,9 @@
             image-rendering: pixelated; outline: none; }
   /* Too small for the default 1920x1080: smooth, since dropping pixels makes text hard to read. */
   @media (max-width: 1919px), (max-height: 1079px) { #canvas { image-rendering: auto; } }
-  /* Full screen: as large as fits. Every screen size the web build offers is 16:9. */
+  /* Full screen: as large as fits. The HD sizes are 16:9, the original ones 4:3. */
   :fullscreen #canvas { width: min(100vw, 177.778vh) !important; height: min(100vh, 56.25vw) !important; }
+  .original:fullscreen #canvas { width: min(100vw, 133.333vh) !important; height: min(100vh, 75vw) !important; }
   /* The game's own cursor (port/web/cursor.cpp), over the inline one SDL sets. */
   #canvas.game-cursor { cursor: var(--game-cursor) !important; }
   #panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -26,6 +27,10 @@
   #pick, #pick-iso { display: none; }
   button, label.button { display: inline-block; margin-top: .5em; padding: .45em 1em; color: var(--bg);
            background: var(--accent); border: 0; cursor: pointer; font: inherit; }
+  #art { margin: 1em 0 .5em; padding: .5em 1em; border: 1px solid var(--muted); }
+  #art label { display: block; margin: .3em 0; cursor: pointer; }
+  #art input { accent-color: var(--accent); }
+  #art small { display: block; margin-left: 1.8em; color: var(--muted); font-size: .87em; }
   #drop.over { outline: 2px dashed var(--accent); outline-offset: 6px; }
   .hidden { display: none !important; }
 </style>
@@ -40,6 +45,13 @@
          installed copy (the one with <code>data2</code>, <code>sound</code> and
          <code>language.dll</code>) or the Gold Edition disc, as a folder or an <code>.iso</code>
          image.</p>
+      <fieldset id="art">
+        <legend>Graphics</legend>
+        <label><input type="radio" name="art" value="hd" checked> HD
+          <small>1920 × 1080. Downloads 192 MB once.</small></label>
+        <label><input type="radio" name="art" value="original"> Original
+          <small>Original 1024 × 768 or 800 × 600.</small></label>
+      </fieldset>
       <div id="drop"><label class="button" for="pick">Choose a folder</label>
         <label class="button" for="pick-iso">Choose an ISO</label></div>
       <input id="pick" type="file" webkitdirectory multiple>
@@ -90,6 +102,16 @@
       return lower === 'language.dll' || lower === 'languagex.dll';
     return true;
   }
+
+  // The graphics: 'hd' (inter_up.drs, below) or 'original' (only what is in the
+  // player's copy). Chosen with the game's files and kept for later visits;
+  // ?art= overrides it. The game goes by whether inter_up.drs is there.
+  const artKey = 'art';
+  let art = params.get('art');
+  if (art !== 'hd' && art !== 'original') {
+    try { art = localStorage.getItem(artKey); } catch (e) { /* storage is off */ }
+  }
+  if (art !== 'original') art = 'hd';
 
   function writeFile(path, bytes) {
     const parts = path.split('/');
@@ -287,7 +309,7 @@
     if (!haveGame()) throw new Error('the test data is not a complete game.');
   }
 
-  // The wide-screen backgrounds and control bars. They always come from the
+  // The HD graphics: wide-screen backgrounds and control bars. They always come from the
   // server (inter_up.drs beside this page), never from the player's copy. The
   // file is kept in the browser's cache storage and outside /game: it is more
   // than Chrome can store in IndexedDB at once, so with it in /game nothing
@@ -337,6 +359,7 @@
   function askForFolder() {
     return new Promise((resolve) => {
       showDownload = false;
+      document.querySelector(`#art input[value=${art}]`).checked = true;
       choose.classList.remove('hidden');
       setStatus('');
       const finish = async (work) => {
@@ -354,6 +377,8 @@
           choose.classList.remove('hidden');
           return;
         }
+        art = document.querySelector('#art input:checked').value;
+        try { localStorage.setItem(artKey, art); } catch (e) { console.warn('Could not keep the graphics choice', e); }
         resolve();
       };
       document.getElementById('pick').addEventListener('change', (e) => {
@@ -404,7 +429,8 @@
     // The game checks that its program is in its folder.
     try { FS.stat('/game/empires.exe'); } catch (e) { FS.writeFile('/game/empires.exe', new Uint8Array(0)); }
     await sync(false);
-    await loadWideScreenArt();
+    if (art === 'hd') await loadWideScreenArt();
+    document.documentElement.classList.toggle('original', art === 'original');
     FS.chdir('/game');
     setStatus('Starting…', null);
     showDownload = true;

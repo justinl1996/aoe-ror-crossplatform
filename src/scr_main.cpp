@@ -29,6 +29,14 @@
 #define COPYRIGHT_PREFIX_WIDTH 50
 #endif
 
+#ifdef __EMSCRIPTEN__
+static char* fullscreen_label(long screen_width) {
+    if (!surface_is_fullscreen())
+        return (char*) "Full Screen";
+    return (char*) (screen_width < 1280 ? "Window" : "Exit Full Screen");
+}
+#endif
+
 TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
     RECT rect;
     TPanel* tabList[5];
@@ -78,20 +86,27 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
 
 #ifdef __EMSCRIPTEN__
     // One more line, below the original three.
-    long panel_height = this->pnl_hgt - 5 - 4 * COPYRIGHT_ROW;
+    // At 800x600 the lines only just fit below the menu's buttons.
+    long copyright_step = this->pnl_wid < 1024 ? 19 : COPYRIGHT_ROW;
+    long panel_height = this->pnl_hgt - (this->pnl_wid < 1024 ? 2 : 5) - 4 * copyright_step;
     this->create_text(
-        this, &this->title2, "Web edition by Justin Luong (greekman)", 5, panel_height + 3 * COPYRIGHT_ROW, this->pnl_wid - 10,
+        this, &this->title2, "Web edition by Justin Luong (greekman)", 5, panel_height + 3 * copyright_step, this->pnl_wid - 10,
         COPYRIGHT_ROW, COPYRIGHT_FONT, 1, 0, 0
     );
     if (surface_can_fullscreen()) {
+        // On the original screen sizes the lines above leave no room beside
+        // them, and the menu's buttons little: a narrower button, one up.
+        int narrow = this->pnl_wid < 1280;
+        long button_wid = narrow ? 180 : 220;
         if (this->create_button(
-                this, &this->button[5], (char*) (surface_is_fullscreen() ? "Exit Full Screen" : "Full Screen"), 0,
-                this->pnl_wid - 230, this->pnl_hgt - 45, 220, 35, RGE_FONT_COPPERPLATE_12_BOLD, 0, 0
+                this, &this->button[5], fullscreen_label(this->pnl_wid), 0, this->pnl_wid - button_wid - 10,
+                narrow ? panel_height - 45 : this->pnl_hgt - 45, button_wid, 35, RGE_FONT_COPPERPLATE_12_BOLD, 0, 0
             )
             == 0)
             return;
     }
 #else
+    long copyright_step = COPYRIGHT_ROW;
     long panel_height = this->pnl_hgt - 60;
 #endif
     this->create_text(
@@ -103,7 +118,7 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
     if (temp_str[0] == 0) {
         TTextPanel** copy1 = &this->ms_copy_text1;
         this->create_text(
-            this, copy1, STRING_ID_COPYRIGHT_PREFIX, 5, panel_height + COPYRIGHT_ROW, COPYRIGHT_PREFIX_WIDTH, COPYRIGHT_ROW,
+            this, copy1, STRING_ID_COPYRIGHT_PREFIX, 5, panel_height + copyright_step, COPYRIGHT_PREFIX_WIDTH, COPYRIGHT_ROW,
             COPYRIGHT_FONT, 0, 0, 0
         );
 
@@ -145,13 +160,13 @@ TRIBE_Screen_Main_Menu::TRIBE_Screen_Main_Menu() : TScreenPanel("Main Menu") {
         strcat(temp_str, this->get_string(STRING_ID_COPYRIGHT_SUFFIX));
 
         this->create_text(
-            this, &this->ms_copy_text1, temp_str, 5, panel_height + COPYRIGHT_ROW, this->pnl_wid - 10, COPYRIGHT_ROW,
+            this, &this->ms_copy_text1, temp_str, 5, panel_height + copyright_step, this->pnl_wid - 10, COPYRIGHT_ROW,
             COPYRIGHT_FONT, 1, 0, 0
         );
     }
 
     this->create_text(
-        this, &this->warning_text, STRING_ID_COPYRIGHT_WARNING, 5, panel_height + 2 * COPYRIGHT_ROW, this->pnl_wid - 10,
+        this, &this->warning_text, STRING_ID_COPYRIGHT_WARNING, 5, panel_height + 2 * copyright_step, this->pnl_wid - 10,
         COPYRIGHT_ROW, COPYRIGHT_FONT, 1, 0, 0
     );
 
@@ -203,7 +218,7 @@ long TRIBE_Screen_Main_Menu::handle_idle() {
 #ifdef __EMSCRIPTEN__
     // The browser can also change it, for example with the Escape key.
     if (this->button[5] != 0) {
-        char* label = (char*) (surface_is_fullscreen() ? "Exit Full Screen" : "Full Screen");
+        char* label = fullscreen_label(this->pnl_wid);
         if (this->button[5]->text1[0] == 0 || strcmp(this->button[5]->text1[0], label) != 0)
             this->button[5]->set_text(0, label, (char*) 0);
     }
