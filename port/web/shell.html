@@ -31,6 +31,8 @@
   #art label { display: block; margin: .3em 0; cursor: pointer; }
   #art input { accent-color: var(--accent); }
   #art small { display: block; margin-left: 1.8em; color: var(--muted); font-size: .87em; }
+  #source { margin-top: 1em; font-size: .87em; }
+  #source a { color: var(--accent); }
   #drop.over { outline: 2px dashed var(--accent); outline-offset: 6px; }
   .hidden { display: none !important; }
 </style>
@@ -54,6 +56,8 @@
       </fieldset>
       <div id="drop"><label class="button" for="pick">Choose a folder</label>
         <label class="button" for="pick-iso">Choose an ISO</label></div>
+      <p id="source"><a href="https://github.com/justinl1996/aoe-ror-crossplatform" target="_blank"
+         rel="noopener">Source code on GitHub</a></p>
       <input id="pick" type="file" webkitdirectory multiple>
       <input id="pick-iso" type="file" accept=".iso">
     </div>
