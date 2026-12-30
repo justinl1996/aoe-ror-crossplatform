@@ -19,8 +19,9 @@ go test -race ./...
 `go run . -h` lists the options. The endpoints are `/relay` (WebSocket) and
 `/healthz`.
 
-The browser build (wasm32 only) connects to `/relay` on the page's own host. To
-use a relay elsewhere, open the page with `?relay=ws://127.0.0.1:8765/relay`.
+The browser build (wasm32 only) connects to the address in the page's
+`config.json`, by default `/relay` on the page's own host
+([how to change it](../../port/web/README.md#multiplayer)).
 `python tools/relay_client_test.py` tests that client side against this server.
 
 - **Origins.** A page may connect only if it comes from the relay's own host

@@ -114,6 +114,10 @@ def main() -> int:
                         help="-O0 -g with Emscripten's run-time checks (assertions, SAFE_HEAP=2 without the alignment check: the game reads its data unaligned, as wasm allows, and stack checks).")
     parser.add_argument("--memory64", action="store_true",
                         help="Build for 64-bit WebAssembly (wasm64, -sMEMORY64=1).")
+    parser.add_argument("--hd-art", default="build/third_party/inter_up.drs",
+                        help="The wide-screen art (UPatch HD's inter_up.drs), served beside the page. The page does not start without it.")
+    parser.add_argument("--relay", metavar="ADDRESS",
+                        help="The multiplayer relay to write to the page's config.json, such as wss://relay.example.com/relay. Default: the one in port/web/config.json.")
     parser.add_argument("--compile-only", action="store_true", help="Stop after compiling.")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     args = parser.parse_args()
@@ -192,6 +196,22 @@ def main() -> int:
         shutil.copy2(web_packages["timgm6mb"] / "share/sounds/sf2/TimGM6mb.sf2", soundfont / "gm.sf2")
         shutil.copy2(web_packages["timgm6mb"] / "share/doc/timgm6mb-soundfont/copyright",
                      output / "soundfont-copyright.txt")
+        hd_art = repo_path(args.hd_art).resolve()
+        report["hd_art"] = hd_art.is_file()
+        if report["hd_art"]:
+            # A hard link where possible: the file is 190 MB.
+            try:
+                os.link(hd_art, output / "inter_up.drs")
+            except OSError:
+                shutil.copy2(hd_art, output / "inter_up.drs")
+        else:
+            print(f"WARNING: no wide-screen art at {args.hd_art}: the page will not start until "
+                  "inter_up.drs is beside index.html (port/web/README.md).")
+        # Read by the page when it opens, so it can be changed without a build.
+        page_config = json.loads((REPO_ROOT / "port/web/config.json").read_text(encoding="utf-8"))
+        if args.relay:
+            page_config["relay"] = args.relay
+        (output / "config.json").write_text(json.dumps(page_config, indent=2) + "\n", encoding="utf-8")
         page = output / "index.html"
         link_args = [empp, *optimize, *mem64, *web_config["link_flags"],
                      *(["-sASSERTIONS=2", "-sSAFE_HEAP=2", "-sSTACK_OVERFLOW_CHECK=2"] if args.debug else []),
@@ -205,6 +225,12 @@ def main() -> int:
         report["link"] = dict(returncode=link.returncode,
                               errors=[l for l in (link.stdout + link.stderr).splitlines() if "error" in l][:60])
         report["linked"] = link.returncode == 0 and page.is_file()
+        if report["linked"]:
+            # The sizes behind the page's loading bar (port/web/shell.html).
+            text = page.read_text(encoding="utf-8")
+            for name, path in (("@GAME_SIZE@", output / "index.data"), ("@ART_SIZE@", output / "inter_up.drs")):
+                text = text.replace(name, str(path.stat().st_size if path.is_file() else 0))
+            page.write_text(text, encoding="utf-8")
         for line in report["link"]["errors"][:40]:
             print("   link:", line)
     report["summary"] = dict(sources=len(rows), compiled=len(rows) - len(failed), linked=report["linked"])

@@ -22,6 +22,7 @@
   #box h1 { font-size: 1.25em; margin: 0 0 .5em; color: var(--accent); }
   #box p { margin: .5em 0; }
   #status { color: var(--muted); min-height: 1.4em; }
+  #bar { display: block; width: 24em; max-width: 100%; height: .8em; accent-color: var(--accent); }
   #pick, #pick-iso { display: none; }
   button, label.button { display: inline-block; margin-top: .5em; padding: .45em 1em; color: var(--bg);
            background: var(--accent); border: 0; cursor: pointer; font: inherit; }
@@ -38,13 +39,16 @@
       <p>This page runs the game, but the game's files are yours: choose the folder of an
          installed copy (the one with <code>data2</code>, <code>sound</code> and
          <code>language.dll</code>) or the Gold Edition disc, as a folder or an <code>.iso</code>
-         image. You can also drop it here. The files are copied into this browser's storage, once.</p>
+         image.</p>
       <div id="drop"><label class="button" for="pick">Choose a folder</label>
         <label class="button" for="pick-iso">Choose an ISO</label></div>
       <input id="pick" type="file" webkitdirectory multiple>
       <input id="pick-iso" type="file" accept=".iso">
     </div>
     <p id="status">Loading…</p>
+    <!-- tools/build_web.py fills in the files' sizes: when the server compresses
+         a file, the size it reports is not the size that arrives here. -->
+    <progress id="bar" data-game-size="@GAME_SIZE@" data-art-size="@ART_SIZE@"></progress>
   </div>
 </div>
 <script>
@@ -55,7 +59,25 @@
   const statusLine = document.getElementById('status');
   const panel = document.getElementById('panel');
   const choose = document.getElementById('choose');
-  const setStatus = (text) => { statusLine.textContent = text; };
+  const bar = document.getElementById('bar');
+  const gameSize = Number(bar.dataset.gameSize) || 0;
+  const artSize = Number(bar.dataset.artSize) || 0;
+  // The bar shows `part` (0 to 1), or only that something is going on (null).
+  // Without it, as for a question or an error, there is no bar.
+  const setStatus = (text, part) => {
+    statusLine.textContent = text;
+    bar.classList.toggle('hidden', part === undefined);
+    if (typeof part === 'number') bar.value = Math.min(part, 1);
+    else bar.removeAttribute('value');
+  };
+  const setDownload = (what, size, total) => {
+    const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
+    if (total) setStatus(`${what} ${megabytes(Math.min(size, total))} of ${megabytes(total)} MB`, size / total);
+    else setStatus(`${what} ${megabytes(size)} MB`, null);
+  };
+  // index.data downloads while the game folder is prepared. Its progress must
+  // not replace what the page itself is saying: its last message would stay.
+  let showDownload = true;
   const params = new URLSearchParams(location.search);
 
   // What the game needs from an install: everything but the videos and the
@@ -63,6 +85,7 @@
   function wanted(path) {
     const lower = path.toLowerCase();
     if (lower.startsWith('avi/')) return false;
+    if (/(^|\/)inter_up\.drs$/.test(lower)) return false;  // see loadWideScreenArt
     if (/\.(exe|dll|hlp|cnt|doc|rtf|ico)$/.test(lower))
       return lower === 'language.dll' || lower === 'languagex.dll';
     return true;
@@ -98,7 +121,8 @@
     let done = 0;
     for (const [path, file] of files) {
       writeFile(path, new Uint8Array(await file.arrayBuffer()));
-      if (++done % 25 === 0) setStatus(`Copying the game's files… ${done} of ${files.length}`);
+      if (++done % 5 === 0 || done === files.length)
+        setStatus(`Copying the game's files… ${done} of ${files.length}`, done / files.length);
     }
   }
 
@@ -233,31 +257,54 @@
     }
   }
 
-  // Development and automated tests only: fetch an install from a local
-  // server (?devdata=URL with a manifest.json listing the files).
-  async function fromDevServer(base) {
-    const list = await (await fetch(params.get('manifest') || base + '/manifest.json')).json();
-    let done = 0;
-    for (const path of list) {
-      if (!wanted(path)) continue;
-      const bytes = new Uint8Array(await (await fetch(base + '/' + encodeURI(path))).arrayBuffer());
-      writeFile(path, bytes);
-      if (++done % 25 === 0) setStatus(`Loading development data… ${done} of ${list.length}`);
-    }
+  // Testing only: take the game from a folder on this page's own server
+  // (?devdata=FOLDER, made by tools/make_web_test_data.py) instead of asking
+  // for it. The folder's name is the secret, so it must not appear here.
+  async function fromDevServer(folder) {
+    const base = new URL(folder.replace(/\/*$/, '/'), location.href);
+    const manifest = new URL(params.get('manifest') || 'manifest.json', params.get('manifest') ? location.href : base);
+    if (base.origin !== location.origin || manifest.origin !== location.origin)
+      throw new Error('the test data must be on this server.');
+    const load = async (url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`the server did not provide the test data (HTTP ${response.status}).`);
+      return response;
+    };
+    const list = (await (await load(manifest)).json().catch(() => {
+      throw new Error('there is no test data at that address.');
+    })).filter(wanted);
+    // Nothing is written until everything has arrived: half a game could be stored.
+    const files = [];
+    const waiting = list.values();
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (const path of waiting) {
+        const url = new URL(path.split('/').map(encodeURIComponent).join('/'), base);
+        files.push([path, new Uint8Array(await (await load(url)).arrayBuffer())]);
+        setStatus(`Loading test data… ${files.length} of ${list.length}`, files.length / list.length);
+      }
+    }));
+    for (const [path, bytes] of files) writeFile(path, bytes);
+    if (!haveGame()) throw new Error('the test data is not a complete game.');
   }
 
-  // The wide-screen backgrounds and control bars are not on the disc: they come
-  // from inter_up.drs beside this page. The game also runs without them.
-  async function addWideScreenArt() {
-    const has = (dir) => {
-      try { return FS.readdir(dir).some((name) => name.toLowerCase() === 'inter_up.drs'); }
-      catch (e) { return false; }
-    };
-    if (has('/game/data2') || has('/game/data')) return;
-    try {
-      setStatus('Downloading the wide-screen art…');
-      const response = await fetch('inter_up.drs');
-      if (!response.ok) throw new Error('HTTP ' + response.status);
+  // The wide-screen backgrounds and control bars. They always come from the
+  // server (inter_up.drs beside this page), never from the player's copy. The
+  // file is kept in the browser's cache storage and outside /game: it is more
+  // than Chrome can store in IndexedDB at once, so with it in /game nothing
+  // there, saved games included, would be stored.
+  async function loadWideScreenArt() {
+    const name = 'inter_up.drs';
+    // Some servers answer a missing file with a web page.
+    const valid = (bytes) => new TextDecoder('latin1').decode(bytes.subarray(0, 13)) === 'Copyright (c)';
+    // Cache storage needs https or localhost.
+    const cache = window.caches ? await caches.open('wide-screen-art').catch(() => null) : null;
+    const kept = cache && await cache.match(name);
+    let bytes = kept && new Uint8Array(await kept.arrayBuffer());
+    if (!bytes || !valid(bytes)) {
+      showDownload = false;
+      setDownload('Downloading the wide-screen art…', 0, artSize);
+      const response = await fetch(name);
+      if (!response.ok) throw new Error(`the server did not provide ${name} (HTTP ${response.status}).`);
       const chunks = [];
       let size = 0;
       const reader = response.body.getReader();
@@ -266,25 +313,35 @@
         if (done) break;
         chunks.push(value);
         size += value.length;
-        setStatus(`Downloading the wide-screen art… ${Math.floor(size / 1e6)} MB`);
+        setDownload('Downloading the wide-screen art…', size, artSize);
       }
-      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-      // Some servers answer a missing file with a web page.
-      if (new TextDecoder('latin1').decode(bytes.subarray(0, 13)) !== 'Copyright (c)')
-        throw new Error('not a resource file');
-      writeFile('data2/inter_up.drs', bytes);
-    } catch (e) {
-      console.warn('No wide-screen art: ' + e.message);
+      const blob = new Blob(chunks);
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      if (!valid(bytes)) throw new Error(`the server's ${name} is not a resource file.`);
+      if (cache) await cache.put(name, new Response(blob)).catch((e) => console.warn('Could not keep ' + name, e));
+    }
+    try { FS.mkdir('/hd'); } catch (e) { /* exists */ }
+    FS.writeFile('/hd/' + name, bytes, { canOwn: true });
+  }
+
+  // Copies that earlier versions of this page put in /game.
+  function removeStoredArt() {
+    for (const dir of ['/game/data', '/game/data2']) {
+      let names = [];
+      try { names = FS.readdir(dir); } catch (e) { /* no such folder */ }
+      for (const name of names)
+        if (name.toLowerCase() === 'inter_up.drs') FS.unlink(dir + '/' + name);
     }
   }
 
   function askForFolder() {
     return new Promise((resolve) => {
+      showDownload = false;
       choose.classList.remove('hidden');
       setStatus('');
       const finish = async (work) => {
         choose.classList.add('hidden');
-        setStatus("Copying the game's files…");
+        setStatus("Copying the game's files…", null);
         try {
           await work;
         } catch (e) {
@@ -337,30 +394,58 @@
     await sync(true);
     if (!haveGame()) {
       const dev = params.get('devdata');
-      if (dev) await fromDevServer(dev);
+      if (dev) {
+        showDownload = false;
+        await fromDevServer(dev);
+      }
       else await askForFolder();
     }
-    await addWideScreenArt();
+    removeStoredArt();
     // The game checks that its program is in its folder.
     try { FS.stat('/game/empires.exe'); } catch (e) { FS.writeFile('/game/empires.exe', new Uint8Array(0)); }
     await sync(false);
+    await loadWideScreenArt();
     FS.chdir('/game');
-    setStatus('Starting…');
+    setStatus('Starting…', null);
+    showDownload = true;
   }
 
-  // The multiplayer relay (server/relay): on this page's own host, unless
-  // ?relay=ws://host:port/relay names another.
-  const relayUrl = params.get('relay')
-    || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/relay';
+  // The multiplayer relay (server/relay): "relay" in config.json beside this
+  // page, a full address or a path on this host. ?relay= overrides it, for
+  // testing. The game can be played alone without either.
+  async function findRelay() {
+    const address = (value) => {
+      const url = new URL(value, location.href);
+      url.protocol = url.protocol.replace(/^http/, 'ws');
+      if (!/^wss?:$/.test(url.protocol)) throw new Error(`"${value}" is not a relay address`);
+      return url.href;
+    };
+    try {
+      if (params.get('relay')) return address(params.get('relay'));
+      const response = await fetch('config.json', { cache: 'no-cache' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return address((await response.json()).relay || '/relay');
+    } catch (e) {
+      console.warn('No usable relay setting, using /relay on this host: ' + e.message);
+      return address('/relay');
+    }
+  }
 
   window.Module = {
-    relayUrl: relayUrl,
+    relayUrl: '',  // set before the game starts
     canvas: document.getElementById('canvas'),
     arguments: (params.get('args') || 'NOSTARTUP GAMECD').split(/\s+/).filter(Boolean),
     preRun: [() => {
       Module.addRunDependency('gamefolder');
-      prepareGameFolder().then(() => Module.removeRunDependency('gamefolder'),
-                                (err) => setStatus('Could not prepare the game folder: ' + err));
+      const relay = findRelay();
+      prepareGameFolder().then(async () => {
+        Module.relayUrl = await relay;
+        Module.removeRunDependency('gamefolder');
+      },
+                                (err) => {
+                                  showDownload = false;
+                                  setStatus('Could not prepare the game folder: ' + err);
+                                });
     }],
     onRuntimeInitialized: () => {
       panel.classList.add('hidden');
@@ -371,7 +456,14 @@
     },
     print: (text) => console.log(text),
     printErr: (text) => console.warn(text),
-    setStatus: (text) => { if (text) setStatus(text); },
+    setStatus: (text) => {
+      if (!text || !showDownload) return;
+      // "(done/total)": the total is the compressed size when the server
+      // compresses, so done can pass it. Show only what has arrived.
+      const progress = text.match(/\((\d+)\/\d+\)/);
+      if (progress) setDownload('Downloading the game…', Number(progress[1]), gameSize);
+      else setStatus(text, null);
+    },
     onGameExit: (code) => {
       sync(false);
       panel.classList.remove('hidden');

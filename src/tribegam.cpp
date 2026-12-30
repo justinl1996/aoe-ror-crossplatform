@@ -344,12 +344,17 @@ int TRIBE_Game::setup() {
     RESFILE_open_new_resource_file("Border.drs", "tribe", "data\\", 0);
     RESFILE_open_new_resource_file("Interfac.drs", "tribe", "data\\", 0);
 
+#ifdef __EMSCRIPTEN__
+    // From the page's server (port/web/shell.html), outside the saved /game.
+    RESFILE_open_new_resource_file("inter_up.drs", "tribe", "/hd/", 0);
+#else
     sprintf(str, "%sinter_up.drs", this->prog_info->resource_dir);
     if (_stat(str, &file_data) == 0) {
         RESFILE_open_new_resource_file("inter_up.drs", "tribe", this->prog_info->resource_dir, 0);
     } else if (_stat("data\\inter_up.drs", &file_data) == 0) {
         RESFILE_open_new_resource_file("inter_up.drs", "tribe", "data\\", 0);
     }
+#endif
 
     if (this->RGE_Base_Game::setup() == 0) {
         return 0;

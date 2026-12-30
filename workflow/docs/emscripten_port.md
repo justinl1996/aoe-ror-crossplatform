@@ -421,8 +421,9 @@ the Linux port.
   `empires.exe` for the startup check, saves to IndexedDB every 30 s and
   when the page is hidden, and starts the game in `/game`. The port layer
   finds settings, strings and music through `port_base_path()` (`/game/`
-  on the web). A development option `?devdata=URL&manifest=URL` fills
-  `/game` from a local server, for automated runs.
+  on the web). A testing option `?devdata=FOLDER` fills `/game` from
+  a folder on the page's own server, made by `tools/make_web_test_data.py`
+  (`port/web/README.md`).
 - **Display.** The web build starts in the windowed layout (fullscreen
   needs a user gesture).
 - **Checked** in headless Chromium (Playwright, SwiftShader WebGL),
@@ -501,12 +502,14 @@ the Linux port.
   copy: 383 files imported either way, all but `scenario/scenario.inf`
   byte-identical, and a random map starts. Other editions,
   `.bin/.cue` images and separate discs are not supported.
-- **Wide-screen art** (2026-12-28). The disc has no `data2/inter_up.drs`. When
-  the game folder lacks it, the page downloads `inter_up.drs` from its own
-  folder on the server and keeps it with the other files. Without it the game
-  runs, but backgrounds and the control bar cover only part of the screen. The
-  build does not include the file: put it beside `index.html` when deploying,
-  with an `inter_up.drs.gz` for nginx's `gzip_static` (192 MB, 73 MB gzipped).
+- **Wide-screen art** (2026-12-28). It always comes from the server: the page
+  downloads `inter_up.drs` from its own folder and ignores any copy in the
+  player's game. The browser keeps it in cache storage (https or localhost
+  only) and the page puts it in `/hd`, outside the saved `/game`: at 192 MB it
+  is over Chrome's 133 MB limit for one IndexedDB value, and with it in `/game`
+  no sync succeeded. Without the file the page stops with an error.
+  `build_web.py --hd-art` places it beside `index.html`; when deploying, add an
+  `inter_up.drs.gz` for nginx's `gzip_static` (73 MB).
 - **MIDI music** (2026-12-28). `port/web/midi_synth.cpp` renders the MIDI
   files with TinySoundFont (MIT) and the TimGM6mb SoundFont (GPL-2), both
   pinned in `config/web.json`; `mci.cpp` uses it when there is no WAV
