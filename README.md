@@ -4,7 +4,7 @@ A cross-platform implementation of *Age of Empires: The Rise of Rome* in C++. On
 builds the game for Linux, Windows, macOS and the web browser.
 
 It is the game's own engine, not a remake: the source was
-[decompiled from the original executable](#where-the-source-comes-from), then ported to SDL2, 64-bit
+[decompiled from the original executable](https://github.com/dcostap/aoe1-decomp), then ported to SDL2, 64-bit
 and WebAssembly. It reads the original data files, so you need your own copy of the game.
 
 ## Platforms
