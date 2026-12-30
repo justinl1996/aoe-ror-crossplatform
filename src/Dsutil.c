@@ -982,12 +982,13 @@ void __stdcall ds_stream_time_func(
     unsigned int uTimerID, unsigned int uMsg, unsigned long dwUser, unsigned long dw1, unsigned long dw2
 ) {
     static int bInTimer;
-    unsigned long dwPlay;
-    unsigned long dwWrite;
+    /* DWORD, not unsigned long: DirectSound writes 4 bytes through these. */
+    DWORD dwPlay;
+    DWORD dwWrite;
     unsigned char* lpWrite1;
-    unsigned long dwLen1;
+    DWORD dwLen1;
     unsigned char* lpWrite2;
-    unsigned long dwLen2;
+    DWORD dwLen2;
     unsigned int uChkErr;
     unsigned long playDistance;
     unsigned char* lpWriteCursor;
