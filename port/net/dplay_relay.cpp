@@ -13,6 +13,10 @@
 //     relay then refuses, the game gets DPSYS_SESSIONLOST, which its Join
 //     screen reports as "unable to join".
 //
+// Each relay is a service provider, a line on the game's connection screen. That
+// screen connects to all of them, so that the list of games is there when the
+// next one opens; choosing one closes the others.
+//
 // The relay handles frames in order, so calls made after CreatePlayer need not
 // wait for its answer either.
 //
@@ -75,6 +79,8 @@ enum {
 // ---------------------------------------------------------------------------
 // Frames
 
+int chosen = 0;  // the relay in use: an index for relay_socket.h
+
 class Writer {
   public:
     explicit Writer(int op) { u8(op); }
@@ -88,7 +94,8 @@ class Writer {
         return *this;
     }
     Writer& str(const std::string& s) { return u8((int) s.size()).raw(s.data(), (int) s.size()); }
-    int send() const { return relay_socket_send(bytes_.data(), (int) bytes_.size()); }
+    int send() const { return this->send_to(chosen); }
+    int send_to(int relay) const { return relay_socket_send(relay, bytes_.data(), (int) bytes_.size()); }
 
   private:
     std::string bytes_;
@@ -179,11 +186,16 @@ enum SessionState {
     SESSION_LOST      // the relay ended it; the game has not called Close yet
 };
 
-struct State {
+struct Relay {
     bool ready;  // WELCOME received
-    DPID self;
+    DPID self;   // kept when the connection ends, for the session it was in
     std::vector<Room> rooms;
+};
 
+Relay relays[MAX_RELAYS];
+
+// The session, on the chosen relay.
+struct State {
     SessionState session;
     bool creating;
     GUID room;
@@ -208,9 +220,9 @@ Player* find_player(DPID id) {
 }
 
 Room* find_room(const GUID& id) {
-    for (size_t i = 0; i < state.rooms.size(); ++i) {
-        if (memcmp(&state.rooms[i].id, &id, sizeof(id)) == 0)
-            return &state.rooms[i];
+    for (size_t i = 0; i < relays[chosen].rooms.size(); ++i) {
+        if (memcmp(&relays[chosen].rooms[i].id, &id, sizeof(id)) == 0)
+            return &relays[chosen].rooms[i];
     }
     return 0;
 }
@@ -259,7 +271,7 @@ template <class T> class Packed {
     void post() const {
         Message m;
         m.from = DPID_SYSMSG;
-        m.to = state.self;
+        m.to = relays[chosen].self;
         m.bytes = bytes_;
         m.pointers = pointers_;
         state.inbox.push_back(m);
@@ -338,7 +350,7 @@ void post_player_data(DPID id, const std::string& data) {
 // local player is left in it until the game calls Close.
 void lose_session(void) {
     if (state.session == SESSION_PLAYING) {
-        Player* self = find_player(state.self);
+        Player* self = find_player(relays[chosen].self);
         std::vector<Player> left;
         if (self != 0)
             left.push_back(*self);
@@ -371,7 +383,7 @@ std::string build_string(void) {
     return text;
 }
 
-void read_rooms(Reader& r) {
+void read_rooms(int relay, Reader& r) {
     std::vector<Room> rooms;
     int count = r.u16();
     for (int i = 0; i < count; ++i) {
@@ -384,7 +396,7 @@ void read_rooms(Reader& r) {
             rooms.push_back(room);
     }
     if (r.ok())
-        state.rooms.swap(rooms);
+        relays[relay].rooms.swap(rooms);
 }
 
 void read_joined(Reader& r) {
@@ -465,7 +477,7 @@ void read_room_frame(int op, Reader& r) {
             DPID host = r.u32();
             if (r.ok()) {
                 state.host = host;
-                if (host == state.self)
+                if (host == relays[chosen].self)
                     post_simple(DPSYS_HOST);
             }
             break;
@@ -474,6 +486,29 @@ void read_room_frame(int op, Reader& r) {
             lose_session();
             break;
     }
+}
+
+void connect_relay(int relay) {
+    if (!relays[relay].ready)
+        relay_socket_connect(relay);
+}
+
+// The player picked this relay on the connection screen.
+void choose_relay(int relay) {
+    if (state.session != SESSION_NONE)
+        return;
+    for (int i = 0; i < MAX_RELAYS; ++i) {
+        if (i != relay) {
+            relay_socket_close(i);
+            relays[i].ready = false;
+            relays[i].rooms.clear();
+        }
+    }
+    if (relay != chosen) {
+        chosen = relay;
+        state.unanswered = 0;
+    }
+    connect_relay(relay);
 }
 
 void leave_room(void) {
@@ -485,12 +520,12 @@ void leave_room(void) {
 
 }  // namespace
 
-void relay_on_open(void) {
+void relay_on_open(int relay) {
     Writer hello(OP_HELLO);
-    hello.u8(PROTOCOL_VERSION).u8(0).str(build_string()).send();
+    hello.u8(PROTOCOL_VERSION).u8(0).str(build_string()).send_to(relay);
 }
 
-void relay_on_frame(const unsigned char* data, int size) {
+void relay_on_frame(int relay, const unsigned char* data, int size) {
     Reader r(data, size);
     int op = r.u8();
     switch (op) {
@@ -498,19 +533,19 @@ void relay_on_frame(const unsigned char* data, int size) {
             r.u16();
             DPID self = r.u32();
             if (r.ok()) {
-                state.self = self;
-                state.ready = true;
+                relays[relay].self = self;
+                relays[relay].ready = true;
             }
             break;
         }
         case OP_ROOMS:
-            read_rooms(r);
+            read_rooms(relay, r);
             break;
         case OP_JOINED:
         case OP_REJECT:
             // A version refusal comes before any request; the connection then
             // closes, and multiplayer stays unavailable.
-            if (state.unanswered == 0) {
+            if (relay != chosen || state.unanswered == 0) {
                 fprintf(stderr, "Multiplayer relay: this page is out of date for the relay\n");
                 break;
             }
@@ -526,15 +561,17 @@ void relay_on_frame(const unsigned char* data, int size) {
             }
             break;
         default:
-            if (state.unanswered == 0 && state.session == SESSION_PLAYING)
+            if (relay == chosen && state.unanswered == 0 && state.session == SESSION_PLAYING)
                 read_room_frame(op, r);
             break;
     }
 }
 
-void relay_on_close(void) {
-    state.ready = false;
-    state.rooms.clear();
+void relay_on_close(int relay) {
+    relays[relay].ready = false;
+    relays[relay].rooms.clear();
+    if (relay != chosen)
+        return;
     state.unanswered = 0;
     lose_session();
 }
@@ -572,10 +609,9 @@ class RelayPlay3 : public IDirectPlay3 {
     HRESULT STDMETHODCALLTYPE EnumSessions(
         LPDPSESSIONDESC2, DWORD, LPDPENUMSESSIONSCALLBACK2 callback, LPVOID context, DWORD
     ) {
-        if (!state.ready)
-            relay_socket_connect();  // for the next time the player looks
+        connect_relay(chosen);  // for the next time the player looks
         // The callback may not change the list, but the relay's next one will.
-        std::vector<Room> rooms = state.rooms;
+        std::vector<Room> rooms = relays[chosen].rooms;
         for (size_t i = 0; i < rooms.size(); ++i) {
             // DPENUMSESSIONS_AVAILABLE: sessions with room for another player.
             if (rooms[i].players >= rooms[i].max)
@@ -599,8 +635,8 @@ class RelayPlay3 : public IDirectPlay3 {
     HRESULT STDMETHODCALLTYPE Open(LPDPSESSIONDESC2 desc, DWORD flags) {
         if (state.session != SESSION_NONE)
             return DPERR_ALREADYINITIALIZED;
-        if (!state.ready) {
-            relay_socket_connect();
+        if (!relays[chosen].ready) {
+            connect_relay(chosen);
             return DPERR_NOCONNECTION;
         }
         state.creating = (flags & DPOPEN_CREATE) != 0;
@@ -618,7 +654,7 @@ class RelayPlay3 : public IDirectPlay3 {
             state.max = room->max;
             state.title = room->title;
         }
-        state.host = state.creating ? state.self : 0;
+        state.host = state.creating ? relays[chosen].self : 0;
         state.session = SESSION_OPEN;
         return DP_OK;
     }
@@ -632,7 +668,7 @@ class RelayPlay3 : public IDirectPlay3 {
     HRESULT STDMETHODCALLTYPE CreatePlayer(LPDPID id, LPDPNAME name, HANDLE, LPVOID, DWORD, DWORD) {
         if (state.session != SESSION_OPEN)
             return DPERR_CANTCREATEPLAYER;
-        Player p = make_player(state.self, name);
+        Player p = make_player(relays[chosen].self, name);
         Writer request(state.creating ? OP_CREATE : OP_JOIN);
         request.raw(&state.room, sizeof(state.room));
         if (state.creating)
@@ -647,7 +683,7 @@ class RelayPlay3 : public IDirectPlay3 {
     }
 
     HRESULT STDMETHODCALLTYPE DestroyPlayer(DPID id) {
-        if (id != state.self || find_player(id) == 0)
+        if (id != relays[chosen].self || find_player(id) == 0)
             return DPERR_INVALIDPLAYER;
         leave_room();
         if (state.session == SESSION_PLAYING)
@@ -701,7 +737,7 @@ class RelayPlay3 : public IDirectPlay3 {
         memset(caps, 0, sizeof(*caps));
         caps->dwSize = sizeof(*caps);
         caps->dwFlags = DPCAPS_GUARANTEEDSUPPORTED | DPCAPS_GUARANTEEDOPTIMIZED;
-        if (state.session == SESSION_PLAYING && state.host == state.self)
+        if (state.session == SESSION_PLAYING && state.host == relays[chosen].self)
             caps->dwFlags |= DPCAPS_ISHOST;
         caps->dwMaxBufferSize = MAX_DATA;
         caps->dwMaxPlayers = MAX_PLAYERS;
@@ -739,7 +775,7 @@ class RelayPlay3 : public IDirectPlay3 {
         if (size == 0)
             return DPERR_INVALIDPARAM;
         // After SESSIONLOST only the local player is left, and nobody listens.
-        if (from != state.self || (to != DPID_ALLPLAYERS && find_player(to) == 0))
+        if (from != relays[chosen].self || (to != DPID_ALLPLAYERS && find_player(to) == 0))
             return DPERR_INVALIDPLAYER;
         if (state.session == SESSION_PLAYING)
             Writer(OP_DATA).u32(to).raw(data, size).send();
@@ -747,7 +783,7 @@ class RelayPlay3 : public IDirectPlay3 {
     }
 
     HRESULT STDMETHODCALLTYPE SetPlayerData(DPID id, LPVOID data, DWORD size, DWORD) {
-        if (id != state.self)
+        if (id != relays[chosen].self)
             return DPERR_INVALIDPLAYER;
         if (size > MAX_PLAYER_DATA)
             return DPERR_SENDTOOBIG;
@@ -760,7 +796,7 @@ class RelayPlay3 : public IDirectPlay3 {
 
     HRESULT STDMETHODCALLTYPE SetPlayerName(DPID id, LPDPNAME name, DWORD) {
         Player* p = find_player(id);
-        if (id != state.self || p == 0)
+        if (id != relays[chosen].self || p == 0)
             return DPERR_INVALIDPLAYER;
         *p = make_player(id, name);
         if (state.session == SESSION_PLAYING)
@@ -855,28 +891,48 @@ HRESULT RelayPlay3::QueryInterface(REFIID iid, void** out) {
     return query(iid, out);
 }
 
+// The relay of the last DirectPlayCreate. The connection screen also creates and
+// drops an object for every provider, to test it; only the one the game goes on
+// to ask for the third interface is the player's choice.
+int created = 0;
+
 HRESULT RelayPlay1::QueryInterface(REFIID iid, void** out) {
+    if (IsEqualGUID(iid, IID_IDirectPlay3A))
+        choose_relay(created);
     return query(iid, out);
 }
 
-// {5D0C8E0B-6F0E-4C39-9A55-2B7D61B2F0A4}; the game keeps the pointer.
-GUID relay_provider = {0x5d0c8e0b, 0x6f0e, 0x4c39, {0x9a, 0x55, 0x2b, 0x7d, 0x61, 0xb2, 0xf0, 0xa4}};
+// {5D0C8E0B-6F0E-4C39-9A55-2B7D61B2F0A4} is the first relay's; the others add
+// their index to its first field.
+const GUID first_provider = {0x5d0c8e0b, 0x6f0e, 0x4c39, {0x9a, 0x55, 0x2b, 0x7d, 0x61, 0xb2, 0xf0, 0xa4}};
+GUID providers[MAX_RELAYS];  // the game keeps pointers to them
 
 }  // namespace
 
 extern "C" {
 
-HRESULT WINAPI DirectPlayCreate(LPGUID, LPDIRECTPLAY* out, IUnknown*) {
+HRESULT WINAPI DirectPlayCreate(LPGUID provider, LPDIRECTPLAY* out, IUnknown*) {
+    for (int i = 0; provider != 0 && i < relay_socket_count(); ++i) {
+        if (IsEqualGUID(*provider, providers[i]))
+            created = i;
+    }
     return query(IID_IDirectPlay, (void**) out);
 }
 
-// The connection screen lists these. Opening it starts the connection, so that
-// the list of games has usually arrived when the next screen asks for it.
+// The connection screen lists these and preselects the first, unless the name of
+// the one used last is still in the list. It asks again when the player has
+// chosen, and expects the same order.
 HRESULT WINAPI DirectPlayEnumerateA(LPDPENUMDPCALLBACKA callback, LPVOID context) {
-    if (!state.ready)
-        relay_socket_connect();
-    static char name[] = "Internet";
-    callback(&relay_provider, name, 1, 0, context);
+    int count = relay_socket_count();
+    for (int i = 0; i < count; ++i) {
+        connect_relay(i);
+        providers[i] = first_provider;
+        providers[i].Data1 += i;
+        char name[80];  // SPs::Name in com_serv.h
+        relay_socket_name(i, name, sizeof(name));
+        if (!callback(&providers[i], name, 1, 0, context))
+            break;
+    }
     return DP_OK;
 }
 

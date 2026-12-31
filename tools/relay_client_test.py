@@ -58,19 +58,24 @@ def main() -> int:
     # emsdk's own Node: older ones have no WebSocket.
     emsdk = empp.parents[2]
     nodes = sorted(emsdk.glob("node/*/bin/node")) or ["node"]
-    server = subprocess.Popen([relay, "-addr", "127.0.0.1:0"], stderr=subprocess.PIPE, text=True)
+    servers = [subprocess.Popen([relay, "-addr", "127.0.0.1:0"], stderr=subprocess.PIPE, text=True) for _ in range(2)]
+    drains = []
     try:
-        address = re.search(r"listening on (\S+)", server.stderr.readline()).group(1)
-        with open(output / "relay.log", "w") as log:
+        urls = []
+        for i, server in enumerate(servers):
+            address = re.search(r"listening on (\S+)", server.stderr.readline()).group(1)
+            urls.append(f"ws://{address}/relay")
             # The log must be drained, or the relay would stop when the pipe fills.
-            drain = subprocess.Popen(["cat"], stdin=server.stderr, stdout=log)
-            result = subprocess.run(
-                [nodes[-1], REPO_ROOT / "tests/relay_client/run.mjs", module, f"ws://{address}/relay", str(server.pid)],
-                timeout=90, env={**os.environ, "NODE_NO_WARNINGS": "1"})
+            with open(output / f"relay{i + 1}.log", "w") as log:
+                drains.append(subprocess.Popen(["cat"], stdin=server.stderr, stdout=log))
+        result = subprocess.run(
+            [nodes[-1], REPO_ROOT / "tests/relay_client/run.mjs", module, urls[0], str(servers[0].pid), urls[1]],
+            timeout=90, env={**os.environ, "NODE_NO_WARNINGS": "1"})
     finally:
-        server.terminate()
-        server.wait(10)
-    drain.wait(10)
+        for server in servers:
+            server.terminate()
+        for process in servers + drains:
+            process.wait(10)
     return result.returncode
 
 

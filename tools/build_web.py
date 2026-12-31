@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,7 +118,7 @@ def main() -> int:
     parser.add_argument("--hd-art", default="build/third_party/inter_up.drs",
                         help="The wide-screen art (UPatch HD's inter_up.drs), served beside the page. The page does not start without it.")
     parser.add_argument("--relay", metavar="ADDRESS",
-                        help="The multiplayer relay to write to the page's config.json, such as wss://relay.example.com/relay. Default: the one in port/web/config.json.")
+                        help="The one multiplayer relay to write to the page's config.json, such as wss://relay.example.com/relay. Default: those in port/web/config.json.")
     parser.add_argument("--compile-only", action="store_true", help="Stop after compiling.")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     args = parser.parse_args()
@@ -210,7 +211,7 @@ def main() -> int:
         # Read by the page when it opens, so it can be changed without a build.
         page_config = json.loads((REPO_ROOT / "port/web/config.json").read_text(encoding="utf-8"))
         if args.relay:
-            page_config["relay"] = args.relay
+            page_config["relays"] = [{"name": "Relay", "address": args.relay}]
         (output / "config.json").write_text(json.dumps(page_config, indent=2) + "\n", encoding="utf-8")
         page = output / "index.html"
         link_args = [empp, *optimize, *mem64, *web_config["link_flags"],
@@ -230,6 +231,14 @@ def main() -> int:
             text = page.read_text(encoding="utf-8")
             for name, path in (("@GAME_SIZE@", output / "index.data"), ("@ART_SIZE@", output / "inter_up.drs")):
                 text = text.replace(name, str(path.stat().st_size if path.is_file() else 0))
+            # index.js only works with the index.wasm it was linked with. A new
+            # address for each version keeps browsers and proxies from using an
+            # old copy they stored.
+            script = hashlib.sha256((output / "index.js").read_bytes() + (output / "index.wasm").read_bytes())
+            text, count = re.subn(r"""(<script\b[^>]*\bsrc=["']?index\.js)(?=["'\s>])""",
+                                  rf"\g<1>?v={script.hexdigest()[:16]}", text)
+            if count != 1:
+                raise RuntimeError(f"Expected one script tag for index.js in {page}, found {count}")
             page.write_text(text, encoding="utf-8")
         for line in report["link"]["errors"][:40]:
             print("   link:", line)

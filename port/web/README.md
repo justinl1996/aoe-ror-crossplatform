@@ -123,19 +123,29 @@ cd server/relay
 go run . -addr 127.0.0.1:8765 -origins 'localhost:*'
 ```
 
-The page reads the relay's address from `config.json` beside `index.html` when
-it opens. For the relay above, change the file in the build's folder to:
+The page reads the list of relays from `config.json` beside `index.html` when
+it opens. A new build uses the public relay,
+`wss://au.relay.playaoe.com:47624/relay`. For the local relay above, change the
+file in the build's folder to:
 
 ```json
 {
-  "relay": "ws://127.0.0.1:8765/relay"
+  "relays": [
+    { "name": "Local", "address": "ws://127.0.0.1:8765/relay" }
+  ]
 }
 ```
 
-Then open <http://localhost:8000/>. No rebuild is needed. The value is a full
-address, or a path on the page's own host. The default is `/relay`, which the
-simple server above does not provide. A page served over HTTPS needs a `wss://`
-address.
+Then open <http://localhost:8000/>. No rebuild is needed. An address is a full
+one, or a path on the page's own host, such as `/relay`. A page served over
+HTTPS needs `wss://` addresses.
+
+The list can hold up to 16 relays. The game's Multiplayer screen shows each by
+its name, where the player picks one. With more than one, the page measures the
+time to each while it loads and puts the fastest first, which the game
+preselects. Relays that do not answer come last. Players on different relays
+cannot see each other's games, so friends must pick the same one. Files with a
+single `"relay": "ADDRESS"` still work; the game shows it as "Internet".
 
 A new build starts from [`config.json`](config.json) in this folder. To use
 another address for one build, pass `--relay ADDRESS` to `tools/build_web.py`.

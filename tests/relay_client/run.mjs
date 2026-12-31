@@ -1,10 +1,10 @@
 // Players for tools/relay_client_test.py: each is its own instance of the
 // WebAssembly module, connected to a real relay.
-//   node run.mjs MODULE RELAY_URL RELAY_PID
+//   node run.mjs MODULE RELAY_URL RELAY_PID OTHER_RELAY_URL
 import { strict as assert } from 'node:assert';
 import { pathToFileURL } from 'node:url';
 
-const [modulePath, relayUrl, relayPid] = process.argv.slice(2);
+const [modulePath, relayUrl, relayPid, otherUrl] = process.argv.slice(2);
 const load = (await import(pathToFileURL(modulePath))).default;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -19,17 +19,17 @@ async function until(what, check) {
   assert.fail('timed out: ' + what);
 }
 
-async function player({ data = 'units', url = relayUrl } = {}) {
+async function player({ data = 'units', relays = [{ label: 'Internet', url: relayUrl }], pick = 0 } = {}) {
   const errors = [];
   const m = await load({
-    relayUrl: url,
+    relays,
     printErr: (line) => errors.push(line),
     preRun: [(mod) => { mod.FS.mkdir('/data2'); mod.FS.writeFile('/data2/empires.dat', data); }],
   });
   const text = (name) => m.cwrap(name, 'string', []);
   const p = {
     errors,
-    start: text('t_start'), sessions: text('t_sessions'), players: text('t_players'),
+    providers: text('t_providers'), start: m.cwrap('t_start', 'string', ['number']), sessions: text('t_sessions'), players: text('t_players'),
     desc: text('t_session_desc'), receive: text('t_receive'),
     nameOf: m.cwrap('t_name_of', 'string', ['number']),
     create: m.cwrap('t_create', 'number', ['string', 'string', 'number']),
@@ -49,7 +49,8 @@ async function player({ data = 'units', url = relayUrl } = {}) {
     await until(want, () => (got = p.receive()) !== '');
     assert.equal(got, want);
   };
-  assert.equal(p.start(), 'Internet');
+  p.pick = (i) => assert.equal(p.start(i), relays.map((r) => r.label).join(';'));
+  if (pick !== null) p.pick(pick);
   return p;
 }
 
@@ -174,8 +175,48 @@ const tests = {
     a.close();
   },
 
+  async 'choosing between relays'() {
+    const relays = [
+      { label: 'One (5 ms)', url: relayUrl }, { label: 'Two (9 ms)', url: otherUrl },
+      { label: 'Down (no answer)', url: 'ws://127.0.0.1:9/relay' },
+    ];
+    const hosts = [await player({ relays }), await player({ relays, pick: 1 })];
+    for (const [i, host] of hosts.entries())
+      await until('hosted', () => host.create('On ' + (i + 1), 'P0', 8) === 0);
+    const p = await player({ relays, pick: null });
+    p.providers();
+    await sleep(500);
+    // The lists are there at once, without another look.
+    p.pick(1);
+    assert.ok(p.sessions().includes('On 2 1/8') && !p.sessions().includes('On 1'));
+    assert.equal(p.join(p.sessions().split(';').findIndex((s) => s.startsWith('On 2')), 'P1'), 0);
+    await hosts[1].expect(`created ${p.id} P1/info`);
+    assert.equal(p.send(0, 'hi'), 0);
+    await hosts[1].expect(`data ${p.id}>0 hi`);
+    // Back to the connection screen, and to the other relay.
+    p.release();
+    await hosts[1].expect(`destroyed ${p.id}`);
+    p.pick(0);
+    await until('the other list', () => p.sessions().includes('On 1 1/8'));
+    assert.ok(!p.sessions().includes('On 2'));
+    assert.equal(p.join(p.sessions().split(';').findIndex((s) => s.startsWith('On 1')), 'P1'), 0);
+    await hosts[0].expect(`created ${p.id} P1/info`);
+    p.release();
+    p.pick(2);
+    assert.equal(p.sessions(), '');
+    assert.equal(p.create('None', 'Ann', 8), NOCONNECTION);
+    for (const host of hosts) host.close();
+  },
+
+  async 'relay names in the game\'s character set'() {
+    const p = await player({ relays: [{ label: 'S\u00e3o Paulo \u6771 ' + 'x'.repeat(90), url: relayUrl }], pick: null });
+    const m = p.providers();  // decoded as UTF-8: the \u00e3 byte alone is invalid
+    assert.ok(m.startsWith('S\ufffdo Paulo ? xxx'));
+    assert.equal([...m].length, 79);
+  },
+
   async 'no relay'() {
-    const p = await player({ url: 'ws://127.0.0.1:9/relay' });
+    const p = await player({ relays: [{ label: 'Down', url: 'ws://127.0.0.1:9/relay' }] });
     await until('refused', () => p.errors.length > 0);
     assert.equal(p.create('None', 'Ann', 8), NOCONNECTION);
   },

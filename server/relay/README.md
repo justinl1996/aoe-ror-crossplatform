@@ -20,7 +20,7 @@ go test -race ./...
 `/healthz`.
 
 The browser build (wasm32 only) connects to the address in the page's
-`config.json`, by default `/relay` on the page's own host
+`config.json`, by default `wss://au.relay.playaoe.com:47624/relay`
 ([how to change it](../../port/web/README.md#multiplayer)).
 `python tools/relay_client_test.py` tests that client side against this server.
 

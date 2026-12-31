@@ -24,9 +24,16 @@ static IDirectPlay3* play = 0;
 static DPID self = 0;
 static std::string text;  // the last returned string
 static std::vector<GUID> found;
+static std::vector<LPGUID> providers;
 
-static BOOL CALLBACK on_provider(LPGUID, LPSTR name, DWORD, DWORD, LPVOID) {
+static BOOL CALLBACK on_provider(LPGUID provider, LPSTR name, DWORD, DWORD, LPVOID) {
+    text += text.empty() ? "" : ";";
     text += name;
+    providers.push_back(provider);
+    // DPEnumCallback in src/com_serv.cpp tests each provider this way.
+    IDirectPlay* probe = 0;
+    if (DirectPlayCreate(provider, &probe, 0) == DP_OK)
+        probe->Release();
     return TRUE;
 }
 
@@ -58,12 +65,19 @@ static int add_player(const char* name) {
 
 extern "C" {
 
-// Also starts connecting. Returns the provider's name.
-EMSCRIPTEN_KEEPALIVE const char* t_start(void) {
+// The connection screen: starts connecting, and returns the providers' names.
+EMSCRIPTEN_KEEPALIVE const char* t_providers(void) {
     text = "";
+    providers.clear();
     DirectPlayEnumerateA(on_provider, 0);
+    return text.c_str();
+}
+
+// The player picks a provider. Returns the providers' names.
+EMSCRIPTEN_KEEPALIVE const char* t_start(int provider) {
+    t_providers();
     IDirectPlay* first = 0;
-    if (DirectPlayCreate(0, &first, 0) != DP_OK || first->QueryInterface(IID_IDirectPlay3A, (void**) &play) != DP_OK)
+    if (DirectPlayCreate(providers[provider], &first, 0) != DP_OK || first->QueryInterface(IID_IDirectPlay3A, (void**) &play) != DP_OK)
         return "failed";
     first->Release();
     return text.c_str();

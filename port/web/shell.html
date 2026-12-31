@@ -440,36 +440,100 @@
     showDownload = true;
   }
 
-  // The multiplayer relay (server/relay): "relay" in config.json beside this
-  // page, a full address or a path on this host. ?relay= overrides it, for
-  // testing. The game can be played alone without either.
-  async function findRelay() {
-    const address = (value) => {
+  // The multiplayer relays (server/relay): "relays" in config.json beside this
+  // page. Each has a name and an address, a full one or a path on this host.
+  // ?relay= overrides the file, for testing. The game can be played alone
+  // without either.
+  async function readRelays() {
+    const relay = (name, value) => {
+      if (!value) throw new Error('a relay has no address');
       const url = new URL(value, location.href);
       url.protocol = url.protocol.replace(/^http/, 'ws');
       if (!/^wss?:$/.test(url.protocol)) throw new Error(`"${value}" is not a relay address`);
-      return url.href;
+      // Browsers refuse this, and the game would stop.
+      if (location.protocol === 'https:' && url.protocol === 'ws:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname))
+        throw new Error(`"${value}" must be wss://, as this page is https://`);
+      url.hash = '';
+      return { name: String(name || url.host), url: url.href };
     };
     try {
-      if (params.get('relay')) return address(params.get('relay'));
+      if (params.get('relay')) return [relay('Internet', params.get('relay'))];
       const response = await fetch('config.json', { cache: 'no-cache' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      return address((await response.json()).relay || '/relay');
+      const config = await response.json();
+      // Older files have one address, "relay".
+      const relays = [];
+      for (const entry of config.relays || [{ name: 'Internet', address: config.relay || '/relay' }]) {
+        try {
+          relays.push(relay(entry.name, entry.address));
+        } catch (e) {
+          console.warn('Skipped a relay in config.json: ' + e.message);
+        }
+      }
+      if (relays.length) return relays;
+      throw new Error('config.json lists none');
     } catch (e) {
       console.warn('No usable relay setting, using /relay on this host: ' + e.message);
-      return address('/relay');
+      return [relay('Internet', '/relay')];
     }
   }
 
+  // One round trip to a relay in ms: from HELLO to WELCOME (server/relay's
+  // README.md). Rejects if the relay does not answer or refuses this page.
+  function pingRelay(url) {
+    return new Promise((resolve, reject) => {
+      const socket = new WebSocket(url);
+      let sent;
+      const timer = setTimeout(() => socket.close(), 5000);
+      socket.binaryType = 'arraybuffer';
+      socket.onopen = () => {
+        sent = performance.now();
+        socket.send(new Uint8Array([0x01, 1, 0, 4, 0x70, 0x69, 0x6e, 0x67]));  // version 1, build "ping"
+      };
+      socket.onmessage = (event) => {
+        if (new Uint8Array(event.data)[0] === 0x81) resolve(performance.now() - sent);
+        socket.close();
+      };
+      socket.onclose = () => {
+        clearTimeout(timer);
+        reject(new Error('no answer'));  // does nothing after resolve
+      };
+    });
+  }
+
+  // The lines of the game's connection screen, fastest relay first: the game
+  // preselects the first. The order must not change once the game runs.
+  async function findRelays() {
+    const relays = await readRelays();
+    if (relays.length > 1) {
+      const measure = async (relay) => {
+        // The page is busy loading, which can delay an answer.
+        for (let i = 0; i < 2; ++i)
+          relay.ping = Math.min(relay.ping ?? Infinity, await pingRelay(relay.url));
+      };
+      await Promise.race([
+        Promise.allSettled(relays.map(measure)),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    }
+    // Copies, as a late answer may still change the originals.
+    const list = relays.map(({ name, url, ping = Infinity }) => ({ name, url, ping }));
+    list.sort((a, b) => (a.ping === b.ping ? 0 : a.ping - b.ping));
+    return list.map(({ name, url, ping }) => {
+      const note = list.length === 1 ? '' : ping === Infinity ? ' (no answer)' : ` (${Math.max(1, Math.round(ping))} ms)`;
+      return { url, label: Array.from(name).slice(0, 60).join('') + note };
+    });
+  }
+
   window.Module = {
-    relayUrl: '',  // set before the game starts
+    relays: [],  // set before the game starts
     canvas: document.getElementById('canvas'),
     arguments: (params.get('args') || 'NOSTARTUP GAMECD').split(/\s+/).filter(Boolean),
     preRun: [() => {
       Module.addRunDependency('gamefolder');
-      const relay = findRelay();
+      const relays = findRelays();
       prepareGameFolder().then(async () => {
-        Module.relayUrl = await relay;
+        Module.relays = await relays;
         Module.removeRunDependency('gamefolder');
       },
                                 (err) => {
