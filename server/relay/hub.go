@@ -1,8 +1,10 @@
 package main
 
 import (
+	"log/slog"
 	"slices"
 	"sync"
+	"time"
 )
 
 // client is one connection. The hub's mutex guards every field but out.
@@ -12,8 +14,8 @@ type client struct {
 	names names
 	room  *room
 	out   chan frame
-	// kill ends the connection. It must not block or call into the hub.
-	kill func()
+	// kill ends the connection, for the reason given. It must not block or call into the hub.
+	kill func(error)
 	dead bool
 }
 
@@ -27,12 +29,14 @@ func (c *client) send(f frame) {
 	case c.out <- f:
 	default:
 		c.dead = true
-		c.kill()
+		c.kill(errTooSlow)
 	}
 }
 
 type room struct {
 	id      guid
+	number  uint32 // names the room in the log
+	created time.Time
 	build   string
 	title   string
 	max     int
@@ -52,16 +56,18 @@ func (r *room) broadcast(f frame, except *client) {
 // hub holds all state. Frames are queued with its mutex held, so all members
 // of a room see that room's events in the same order.
 type hub struct {
+	log      *slog.Logger
 	mu       sync.Mutex
 	maxRooms int
 	nextID   uint32
+	lastRoom uint32 // the newest room's number
 	clients  map[*client]struct{}
 	rooms    []*room // in the order they were created
 	dirty    bool    // the room list changed since the last flushRooms
 }
 
-func newHub(maxRooms int) *hub {
-	return &hub{maxRooms: min(maxRooms, maxListedRooms), clients: map[*client]struct{}{}}
+func newHub(maxRooms int, log *slog.Logger) *hub {
+	return &hub{log: log, maxRooms: min(maxRooms, maxListedRooms), clients: map[*client]struct{}{}}
 }
 
 func (h *hub) findRoom(id guid) *room {
@@ -138,7 +144,7 @@ func (h *hub) killAll() {
 	defer h.mu.Unlock()
 	for c := range h.clients {
 		c.dead = true
-		c.kill()
+		c.kill(errShutdown)
 	}
 }
 
@@ -222,6 +228,11 @@ func (h *hub) handle(c *client, msg []byte) error {
 		if c.room != nil && c.room.host == c && c.room.open != (open == 1) {
 			c.room.open = open == 1
 			h.dirty = true
+			event := "game started"
+			if c.room.open {
+				event = "room reopened"
+			}
+			h.log.Info(event, "room", c.room.number, "players", len(c.room.members))
 		}
 
 	default:
@@ -231,6 +242,7 @@ func (h *hub) handle(c *client, msg []byte) error {
 }
 
 func (h *hub) reject(c *client, op, reason byte) {
+	h.log.Debug("request refused", "client", c.id, "opcode", op, "reason", reason)
 	c.send(newFrame(opReject).u8(op).u8(reason))
 }
 
@@ -243,8 +255,10 @@ func (h *hub) create(c *client, id guid, limit int, title string, who names) {
 	case len(h.rooms) >= h.maxRooms:
 		h.reject(c, opCreate, rejectRoomLimit)
 	default:
-		r := &room{id: id, build: c.build, title: title, max: limit, open: true, host: c}
+		h.lastRoom++
+		r := &room{id: id, number: h.lastRoom, created: time.Now(), build: c.build, title: title, max: limit, open: true, host: c}
 		h.rooms = append(h.rooms, r)
+		h.log.Info("room created", "room", r.number, "host", c.id, "max", limit, "rooms", len(h.rooms))
 		h.enter(c, r, who)
 	}
 }
@@ -262,6 +276,7 @@ func (h *hub) join(c *client, id guid, who names) {
 		h.reject(c, opJoin, rejectFull)
 	default:
 		h.enter(c, r, who)
+		h.log.Info("player joined", "room", r.number, "client", c.id, "players", len(r.members))
 	}
 }
 
@@ -292,17 +307,20 @@ func (h *hub) leave(c *client) {
 	c.room = nil
 	r.members = slices.DeleteFunc(r.members, func(m *client) bool { return m == c })
 	h.dirty = true
+	h.log.Info("player left", "room", r.number, "client", c.id, "players", len(r.members))
 
 	if len(r.members) > 0 && (r.host != c || !r.open) {
 		r.broadcast(newFrame(opPlayerLeft).u32(c.id), nil)
 		if r.host == c {
 			r.host = r.members[0]
+			h.log.Info("host changed", "room", r.number, "host", r.host.id)
 			r.broadcast(newFrame(opHost).u32(r.host.id), nil)
 		}
 		return
 	}
 
 	h.rooms = slices.DeleteFunc(h.rooms, func(other *room) bool { return other == r })
+	h.log.Info("room closed", "room", r.number, "started", !r.open, "after", time.Since(r.created).Round(time.Second), "rooms", len(h.rooms))
 	for _, m := range r.members {
 		m.room = nil
 		m.send(newFrame(opRoomClosed))

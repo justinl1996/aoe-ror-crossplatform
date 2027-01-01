@@ -63,7 +63,7 @@ def main() -> int:
     try:
         urls = []
         for i, server in enumerate(servers):
-            address = re.search(r"listening on (\S+)", server.stderr.readline()).group(1)
+            address = re.search(r"msg=listening addr=(\S+)", server.stderr.readline()).group(1)
             urls.append(f"ws://{address}/relay")
             # The log must be drained, or the relay would stop when the pipe fills.
             with open(output / f"relay{i + 1}.log", "w") as log:

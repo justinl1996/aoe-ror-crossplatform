@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -386,10 +388,10 @@ func TestRateLimitKeepsFrames(t *testing.T) {
 
 // A client whose queue is full is dropped, and the others are told.
 func TestSlowClientDropped(t *testing.T) {
-	h := newHub(10)
-	killed := false
-	fast := &client{out: make(chan frame, 100), kill: func() { t.Error("fast client killed") }}
-	slow := &client{out: make(chan frame, 4), kill: func() { killed = true }}
+	h := newHub(10, slog.Default())
+	var killed error
+	fast := &client{out: make(chan frame, 100), kill: func(error) { t.Error("fast client killed") }}
+	slow := &client{out: make(chan frame, 4), kill: func(why error) { killed = why }}
 	h.add(fast)
 	h.add(slow)
 	h.handle(fast, createFrame(testRoom, 8, "Game", "Ann"))
@@ -397,8 +399,8 @@ func TestSlowClientDropped(t *testing.T) {
 	for range 5 {
 		h.handle(fast, newFrame(opData).u32(0).u8(1))
 	}
-	if !killed {
-		t.Fatal("slow client kept")
+	if !errors.Is(killed, errTooSlow) {
+		t.Fatalf("slow client: killed = %v", killed)
 	}
 	h.remove(slow)
 	var last frame
@@ -469,6 +471,38 @@ func TestShutdownDropsClients(t *testing.T) {
 				t.Fatal("connection left open")
 			}
 			return
+		}
+	}
+}
+
+// The log follows a room from start to end, without the players' own text.
+func TestRoomLog(t *testing.T) {
+	var out bytes.Buffer
+	h := newHub(10, slog.New(slog.NewTextHandler(&out, nil)))
+	add := func() *client {
+		c := &client{out: make(chan frame, 100), kill: func(error) {}}
+		h.add(c)
+		return c
+	}
+	a, b := add(), add()
+	h.handle(a, createFrame(testRoom, 8, "SecretTitle", "Ann"))
+	h.handle(b, joinFrame(testRoom, "Bob"))
+	h.handle(a, newFrame(opSetOpen).u8(0))
+	h.remove(a)
+	h.remove(b)
+	rest := out.String()
+	for _, want := range []string{
+		"room created", "player joined", "game started", "player left", "host changed", "player left", "room closed",
+	} {
+		_, after, ok := strings.Cut(rest, want)
+		if !ok {
+			t.Fatalf("no %q in order in:\n%s", want, out.String())
+		}
+		rest = after
+	}
+	for _, private := range []string{"SecretTitle", "Ann", "Bob"} {
+		if strings.Contains(out.String(), private) {
+			t.Errorf("%q is in the log", private)
 		}
 	}
 }

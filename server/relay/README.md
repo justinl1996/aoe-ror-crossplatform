@@ -34,6 +34,16 @@ The browser build (wasm32 only) connects to the address in the page's
   covers the whole server, not each address; set address limits in the proxy.
 - **Restarts.** Rooms are in memory only, so a restart ends all games.
 
+## Logs
+
+The relay logs to standard error, one `key=value` line per event: connections
+and why they ended, refused connections, and rooms from creation to close.
+Clients and rooms are numbered from 1 at each start. Player names, room titles,
+game data and IP addresses are not logged.
+
+With `-verbose` it also logs requests it refused, such as joining a full room,
+and the connections each page makes to time the relays.
+
 ## Protocol, version 1
 
 Each binary WebSocket message is one frame: a `u8` opcode, then the fields
