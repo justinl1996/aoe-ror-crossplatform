@@ -7,6 +7,10 @@
     {
       "name": "US West",
       "address": "wss://us.relay.playaoe.com:47624/relay"
+    },
+    {
+      "name": "Europe",
+      "address": "wss://eu.relay.playaoe.com:5596/relay"
     }
   ]
 }

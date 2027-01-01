@@ -13,6 +13,10 @@
 
 // Newest first. Long lines wrap; keep to ASCII, and end without a line break.
 static char release_notes[] =
+    "1 January 2027\n"
+    "- Choose between several multiplayer relays. Each shows its ping, with the fastest first. "
+    "All players must use the same one.\n"
+    "\n"
     "30 December 2026\n"
     "- Choose HD or original graphics when you choose the game's files. Original uses the pictures of "
     "your own copy, at 1024x768 or 800x600.\n"
