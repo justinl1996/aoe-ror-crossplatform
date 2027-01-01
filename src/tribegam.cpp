@@ -764,7 +764,32 @@ void TRIBE_Game::set_load_game_name(char* file_name) {
 
 #include <windows.h>
 
+#if defined(AOE_WEB) && !defined(__wasm64__)
+// The browser build's connections are multiplayer relays (port/net/dplay_relay.cpp).
+// Returns 0 for strings that keep the text of the language DLLs.
+static const char* relay_string(long string_id) {
+    switch (string_id) {
+        case STRING_ID_MULTIPLAYER_CONNECTION_TYPE_LABEL:
+            return "Connection Relay";
+        case STRING_ID_HELP_MULTIPLAYER_CONNECTION_TYPE:
+            return "Select the relay to connect through. All players must use the same one.";
+        case STRING_ID_CONNECTION_TYPE_MISMATCH:
+            return "%s is using the wrong connection relay.";
+        default:
+            return 0;
+    }
+}
+#endif
+
 char* TRIBE_Game::get_string(long string_id, char* str, int max_len) {
+#if defined(AOE_WEB) && !defined(__wasm64__)
+    const char* relay_text = relay_string(string_id);
+    if (relay_text != 0) {
+        strncpy(str, relay_text, max_len);
+        str[max_len - 1] = '\0';
+        return str;
+    }
+#endif
     // The expansion table takes precedence; the base table supplies missing strings.
     if (surface_string_table_load(StringTableX, (unsigned int) string_id, str, max_len) == 0) {
         return this->RGE_Base_Game::get_string(string_id, str, max_len);
