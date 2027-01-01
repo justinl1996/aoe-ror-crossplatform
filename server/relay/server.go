@@ -15,7 +15,8 @@ import (
 
 type config struct {
 	log          *slog.Logger
-	origins      []string // allowed Origin hosts besides the server's own
+	stats        http.Handler // for POST /stats; nil for none
+	origins      []string     // allowed Origin hosts besides the server's own
 	maxClients   int
 	maxRooms     int
 	sendQueue    int // frames waiting per client before it is dropped
@@ -86,6 +87,9 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
+	if s.cfg.stats != nil {
+		mux.Handle("POST /stats", s.cfg.stats)
+	}
 	return mux
 }
 

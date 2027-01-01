@@ -25,6 +25,8 @@ func main() {
 	flag.IntVar(&cfg.maxClients, "max-clients", cfg.maxClients, "most connections at once")
 	flag.IntVar(&cfg.maxRooms, "max-rooms", cfg.maxRooms, "most rooms at once (the game can list 500)")
 	verbose := flag.Bool("verbose", false, "also log the pages' ping checks and refused requests")
+	statsFile := flag.String("stats", "", "SQLite database file to keep the pages' game statistics in, with IP addresses; empty for none")
+	trustProxy := flag.Bool("trust-proxy", false, "for -stats, take addresses from the X-Forwarded-For header that the reverse proxy sets")
 	flag.Parse()
 	level := slog.LevelInfo
 	if *verbose {
@@ -35,6 +37,15 @@ func main() {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			cfg.origins = append(cfg.origins, origin)
 		}
+	}
+
+	if *statsFile != "" {
+		db, err := openStats(*statsFile)
+		if err != nil {
+			log.Fatalf("statistics database: %v", err)
+		}
+		defer db.Close()
+		cfg.stats = newStatsHandler(db, cfg, *trustProxy)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

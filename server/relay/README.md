@@ -16,8 +16,8 @@ go run . -addr 127.0.0.1:8765 -origins 'localhost:*'
 go test -race ./...
 ```
 
-`go run . -h` lists the options. The endpoints are `/relay` (WebSocket) and
-`/healthz`.
+`go run . -h` lists the options. The endpoints are `/relay` (WebSocket),
+`/healthz` and, with `-stats`, `/stats`.
 
 The browser build (wasm32 only) connects to the address in the page's
 `config.json`, by default `wss://au.relay.playaoe.com:47624/relay`
@@ -39,10 +39,63 @@ The browser build (wasm32 only) connects to the address in the page's
 The relay logs to standard error, one `key=value` line per event: connections
 and why they ended, refused connections, and rooms from creation to close.
 Clients and rooms are numbered from 1 at each start. Player names, room titles,
-game data and IP addresses are not logged.
+game data and IP addresses are not logged. Statistics, below, are separate.
 
 With `-verbose` it also logs requests it refused, such as joining a full room,
 and the connections each page makes to time the relays.
+
+## Game statistics
+
+With `-stats FILE` the relay records the games played in the browser, single
+player too: the page reports to `/stats` when a game starts and ends. Set the
+address in the page's `config.json`, next to `relays`. Use one server for all
+players, whichever relay they pick:
+
+```json
+"stats": "https://relay.example.com/stats"
+```
+
+FILE is an SQLite database, created if missing, with one row per game in the
+table `games`:
+
+| Column | |
+|---|---|
+| `id` | Random, chosen by the page |
+| `mode` | `single` or `multi` |
+| `started_at`, `ended_at` | UTC, such as `2027-01-01 05:02:00` |
+| `seconds` | The game's length |
+| `reason` | Why it ended: `finished` (won, lost or left), `closed` (the page) or `crashed` |
+| `ip`, `user_agent` | The player's address and browser |
+
+- In multiplayer each player has a row of their own.
+- `ended_at`, `seconds` and `reason` are null during the game. They stay null if
+  the browser or computer stopped.
+- `seconds` is the time from start to end, pauses included.
+- Behind a reverse proxy, pass `-trust-proxy` and have the proxy append the
+  client's address to `X-Forwarded-For`; otherwise every `ip` is the proxy's.
+  Never use it without a proxy, as clients could then forge their address.
+- Only pages from the relay's host or `-origins` are accepted, but a program can
+  forge reports. Ad blockers may stop real ones.
+- IP addresses are personal data in many countries. Tell players what you
+  record, and delete old records. The relay never deletes any.
+
+You can query the database while the relay runs. To count the games, addresses
+and hours of each day:
+
+```sh
+sqlite3 FILE "SELECT date(started_at) AS day, mode, count(*) AS games,
+  count(DISTINCT ip) AS addresses, round(sum(seconds) / 3600.0, 1) AS hours
+  FROM games GROUP BY day, mode ORDER BY day"
+```
+
+To forget the addresses of games older than 30 days but keep the rest:
+
+```sh
+sqlite3 FILE "UPDATE games SET ip = '', user_agent = '' WHERE started_at < datetime('now', '-30 days')"
+```
+
+To back it up, use `sqlite3 FILE ".backup COPY"`: recent rows can be in
+`FILE-wal`, so copying FILE alone may miss them.
 
 ## Protocol, version 1
 
