@@ -525,6 +525,37 @@
     });
   }
 
+  // Game statistics: with "stats" in config.json, the address of a relay's
+  // /stats (server/relay/README.md), the page reports when a game starts and
+  // ends. Without it, nothing is sent.
+  let statsUrl = null;
+  let playing = null;
+  async function readStats() {
+    try {
+      const config = await (await fetch('config.json', { cache: 'no-cache' })).json();
+      if (config.stats) statsUrl = new URL(config.stats, location.href).href;
+    } catch (e) {
+      console.warn('No game statistics: ' + e.message);
+    }
+  }
+  function reportGame(event, reason) {
+    if (!playing || !statsUrl) return;
+    const { game, mode, start } = playing;
+    const seconds = event === 'end' ? Math.round((performance.now() - start) / 1000) : 0;
+    // A beacon is still sent while the page closes. It can throw, and the game
+    // must go on without statistics.
+    try {
+      navigator.sendBeacon(statsUrl, JSON.stringify({ event, game, mode, seconds, reason }));
+    } catch (e) {
+      console.warn('No game statistics: ' + e.message);
+    }
+  }
+  function endGame(reason) {
+    reportGame('end', reason);
+    playing = null;
+  }
+  window.addEventListener('pagehide', () => endGame('closed'));
+
   window.Module = {
     relays: [],  // set before the game starts
     canvas: document.getElementById('canvas'),
@@ -532,8 +563,10 @@
     preRun: [() => {
       Module.addRunDependency('gamefolder');
       const relays = findRelays();
+      const stats = readStats();
       prepareGameFolder().then(async () => {
         Module.relays = await relays;
+        await stats;
         Module.removeRunDependency('gamefolder');
       },
                                 (err) => {
@@ -558,12 +591,23 @@
       if (progress) setDownload('Downloading the game…', Number(progress[1]), gameSize);
       else setStatus(text, null);
     },
+    // From main_loop.cpp: 1 when a single-player game starts, 2 for
+    // multiplayer, 0 when it ends.
+    onGameState: (state) => {
+      if (!state) return endGame('finished');
+      const id = crypto.getRandomValues(new Uint8Array(16));
+      const game = Array.from(id, (b) => b.toString(16).padStart(2, '0')).join('');
+      playing = { game, mode: state === 2 ? 'multi' : 'single', start: performance.now() };
+      reportGame('start');
+    },
     onGameExit: (code) => {
+      endGame('finished');
       sync(false);
       panel.classList.remove('hidden');
       setStatus('The game has ended. Reload the page to play again.');
     },
     onAbort: (what) => {
+      endGame('crashed');
       panel.classList.remove('hidden');
       setStatus('The game stopped with an error: ' + what);
     },

@@ -937,6 +937,14 @@ int RGE_Base_Game::runs_in_background() const {
     return this->multiplayerGame() != 0 || this->prog_mode == ProgModeGame || this->prog_mode == ProgModeGameTempPaused
         || this->prog_mode == ProgModeGameOver;
 }
+
+// For the page's statistics: 1 while a single-player game is played, 2 for
+// multiplayer, 0 otherwise and once the game is decided.
+int RGE_Base_Game::game_in_progress() const {
+    if (this->prog_mode != ProgModeGame && this->prog_mode != ProgModeGameTempPaused)
+        return 0;
+    return this->multiplayerGame() != 0 ? 2 : 1;
+}
 #endif
 
 extern int startLoggingAI;

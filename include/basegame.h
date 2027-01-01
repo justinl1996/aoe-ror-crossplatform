@@ -420,6 +420,7 @@ class RGE_Base_Game {
     int run_step(int* exit_code);
 #ifdef __EMSCRIPTEN__
     int runs_in_background() const;
+    int game_in_progress() const;
 #endif
     virtual LRESULT CALLBACK wnd_proc(HWND wnd, UINT msg, WPARAM wparam, LPARAM lparam);
     virtual void set_prog_mode(int value) {

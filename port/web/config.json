@@ -12,5 +12,6 @@
       "name": "Europe",
       "address": "wss://eu.relay.playaoe.com:5596/relay"
     }
-  ]
+  ],
+  "stats": "https://au.relay.playaoe.com:47624/stats"
 }

@@ -121,12 +121,27 @@ static void web_update_driver(void) {
         web_worker_stop();
 }
 
+// Tell the page when a game starts and ends, for its statistics (shell.html).
+static void web_report_game(void) {
+    static int reported = 0;
+    int playing = web_game != 0 ? web_game->game_in_progress() : 0;
+    // A multiplayer game that loses its session is still the same game.
+    if ((playing != 0) == (reported != 0))
+        return;
+    reported = playing;
+    EM_ASM({
+        if (Module.onGameState)
+            Module.onGameState($0);
+    }, playing);
+}
+
 // Returns the delay before the next tick, 0 for none.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_worker_tick(void) {
     double start = emscripten_get_now();
     if (start - web_last_frame < FRAMES_SILENT_MS)
         return WORKER_INTERVAL_MS;
     web_run_pass();
+    web_report_game();
     web_update_driver();
     surface_set_background_running(web_worker_running);
     if (web_worker_running == 0) {
@@ -143,6 +158,7 @@ static void web_frame(void) {
     web_run_pass();
     // After the pass: loading a map can take longer than FRAMES_SILENT_MS.
     web_last_frame = emscripten_get_now();
+    web_report_game();
     web_update_driver();
     surface_set_background_running(web_worker_running);
 }

@@ -155,6 +155,14 @@ Players see only games hosted from the same build. To try it alone, open the
 address in two tabs. The [relay's README](../../server/relay/README.md) covers
 running it for other people.
 
+## Game statistics
+
+With a `"stats"` address in `config.json`, the page reports each
+game's start, end, length and whether it was multiplayer to that server, which
+also records the IP address and browser. A new
+build uses the Australian relay; remove the line to send nothing. The
+[relay's README](../../server/relay/README.md#game-statistics) has the details.
+
 ## Problems
 
 | Symptom | Cause |
